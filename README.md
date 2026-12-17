@@ -10,7 +10,7 @@ Due to the fact that Go 1.11 module versions have semantic meaning and don't nec
 
 | libgit2 | git2go        |
 |---------|---------------|
-| main @ `42a89d7` (`2.0.0-rc.1`, promoted SHA256) | v36-pre (`/v36`) |
+| main @ `d2f3d8f` (`2.0.0-rc.1`, promoted SHA256) | v36-pre (`/v36`) |
 | 1.9     | v35           |
 | 1.5     | v34           |
 | 1.3     | v33           |

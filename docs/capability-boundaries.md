@@ -1,6 +1,6 @@
 # 能力边界与绑定覆盖率
 
-> 基线：git2go `feat-sha256-reftable`；libgit2 main `42a89d7`（本次直查官方 main，版本 `2.0.0-rc.1`）
+> 基线：git2go `feat-sha256-reftable`；libgit2 main `d2f3d8f`（本次直查官方 main，版本 `2.0.0-rc.1`）
 > 审计日期：2026-10-21；以下结论限定于这一 pin，不表示未来 main 自动兼容。
 >
 > 本文回答两个问题：**当前能做什么、不能做什么**（能力边界），以及**哪些绑定尚未完成**

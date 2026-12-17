@@ -7,10 +7,17 @@ typed object-id ABI and supports SHA1 and SHA256 in the same build, together
 with the reftable reference-storage backend. SHA1 and the `files` reference
 backend remain the defaults.
 
-The vendored libgit2 baseline is now main at `42a89d7` (`2.0.0-rc.1`).
-This includes the updated reftable implementation and bundle clone/fetch.
+The vendored libgit2 baseline is now main at `d2f3d8f` (`2.0.0-rc.1`).
+This includes the updated reftable implementation, bundle clone/fetch, the
+modernized `git_status_workdir` status APIs, and upstream SHA256/security fixes.
 
 Latest main compatibility updates:
+
+- Migrated `status.go` from deprecated `git_status_list_*` / `GIT_STATUS_WT_*` /
+  `GIT_STATUS_OPT_*` APIs to `git_status_workdir`, `git_status_entrycount`,
+  `git_status_free`, `GIT_STATUS_WORKDIR_*`, and `GIT_STATUS_*`, preserving
+  existing `StatusList` / `StatusOpt` semantics and keeping
+  `DEPRECATE_HARD=ON` (`-DGIT_DEPRECATE_HARD`) builds clean.
 
 - Added `CloneOptions.RepositoryCreateCallback`, including ownership transfer,
   original-error propagation and panic containment. It allows cloning directly
