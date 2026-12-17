@@ -96,6 +96,30 @@ v1.9.7 的 `include/git2/oid.h` 中：
 未作为依赖错误行为的常驻测试。绑定层没有修改 vendored 源码或加进程级缓存绕过。
 正常的同格式多 pack 读取、枚举与重开由 `TestSHA256PackDirectoryMultiplePacks` 覆盖。
 
+#### 1.2.6 SHA256 packfile 上 `Odb.ForEach` 步长硬编码缺陷（上游 `pack.c:1354`）
+
+当前 pin 的上游 libgit2 `d2f3d8ff9`（`2.0.0-rc.1`）在 `src/libgit2/pack.c:1354` 的
+`git_pack_foreach_entry` 中存在 SHA-1 步长硬编码：
+
+```c
+git_vector_foreach(&offsets, i, current)
+    git_vector_insert(&oids, (void*)&index[5 * (current - off)]);
+```
+
+由于 `current - off = 4 * k`，`5 * (current - off)` 恒等于 `20 * k`（仅对 20 字节 SHA-1 成立），
+在 32 字节 SHA-256 pack v2 `.idx` 上（正确步长应为 `((current - off) / 4) * p->oid_size`），
+当 packfile 包含 **≥ 2 个对象** 时，除索引 `0` 以外的对象 OID 都会从错位偏移切出拼接伪 OID，
+紧接着对其调用 `Odb.ReadHeader` / `Odb.Read` 会返回 `object not found`。
+
+- 注意：`git_packbuilder_write` / `git_indexer_commit` 写出的 SHA-256 `.pack`/`.idx` 本身合法
+  （在 SHA-256 仓库内 `git verify-pack -v` 返回 `ok`），单对象按 OID 精确查找（`ReadHeader`/`Read`/`Exists`）
+  也正常；受影响的是 `Odb.ForEach`（底层 `git_pack_foreach_entry`）。
+- 绑定层未修改 vendored 上游 C 源码；上游修复前，调用方若需枚举 SHA-256 packfile 中的全部对象，
+  应避免依赖 `Odb.ForEach`（例如直接按 Git pack index v2 规范读取 `.idx` OID 表）。
+- 上游修复方向为将 `pack.c:1354` 改为 `&index[((size_t)(current - off) / 4) * p->oid_size]`；
+  待修复合入并更新 libgit2 pin 后，应在 `repository_sha256_test.go` 补充「单 pack 含多对象」的
+  `Odb.ForEach` 回归测试。
+
 ### 1.3 平台验证边界
 
 | 平台 | 状态 |
