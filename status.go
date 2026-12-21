@@ -151,8 +151,8 @@ func (v *Repository) StatusList(opts *StatusOptions) (*StatusList, error) {
 		return nil, &GitError{Message: "repository is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
 	}
 	if opts != nil {
-		if opts.UpdateIndex < IndexUpdateDefault || opts.UpdateIndex > IndexUpdateRequired {
-			return nil, &GitError{Message: "invalid update_index option", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+		if err := validateIndexUpdateMode(opts.UpdateIndex); err != nil {
+			return nil, err
 		}
 		if opts.Flags&StatusOptUpdateIndex != 0 && opts.UpdateIndex != IndexUpdateDefault {
 			return nil, &GitError{Message: "StatusOptUpdateIndex may not be combined with UpdateIndex", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}

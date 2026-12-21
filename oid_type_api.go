@@ -121,6 +121,9 @@ func (v *Repository) NewOdbBackendLoose(objectsDir string, compressionLevel int,
 // HashWithType determines the object id of a data buffer using the given object
 // id type (ObjectIdSHA1 or ObjectIdSHA256).
 func (v *Odb) HashWithType(data []byte, otype ObjectType, oidType ObjectIdType) (*Oid, error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	if err := validateObjectIdType(oidType); err != nil {
 		return nil, err
 	}
@@ -151,6 +154,9 @@ func (v *Odb) HashWithType(data []byte, otype ObjectType, oidType ObjectIdType) 
 // example line-ending conversion); use repository-aware hashing when filters
 // must be applied.
 func (v *Odb) HashFileWithType(path string, otype ObjectType, oidType ObjectIdType) (*Oid, error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	if err := validateObjectIdType(oidType); err != nil {
 		return nil, err
 	}

@@ -48,6 +48,13 @@ const (
 	IndexUpdateRequired   IndexUpdateMode = C.GIT_INDEX_UPDATE_REQUIRED
 )
 
+func validateIndexUpdateMode(mode IndexUpdateMode) error {
+	if mode < IndexUpdateDefault || mode > IndexUpdateRequired {
+		return &GitError{Message: "invalid update_index option", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+	return nil
+}
+
 // IndexStageState indicates the state of the git index.
 type IndexStageState int
 

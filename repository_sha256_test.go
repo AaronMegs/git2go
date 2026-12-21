@@ -713,4 +713,31 @@ func TestSHA256OdbRejectsWrongOidTypeAndNilGuards(t *testing.T) {
 	if err := odb.ForEach(func(*Oid) error { return nil }); !IsErrorClass(err, ErrorClassInvalid) {
 		t.Fatalf("freed Odb.ForEach err = %v, want ErrorClassInvalid", err)
 	}
+	if _, err := odb.Hash([]byte("x"), ObjectBlob); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.Hash err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := odb.HashWithType([]byte("x"), ObjectBlob, ObjectIdSHA256); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.HashWithType err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := odb.HashFile("README", ObjectBlob); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.HashFile err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := odb.HashFileWithType("README", ObjectBlob, ObjectIdSHA256); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.HashFileWithType err = %v, want ErrorClassInvalid", err)
+	}
+
+	// Nil ODB receiver guards.
+	var nilOdb *Odb
+	if _, err := nilOdb.Hash([]byte("x"), ObjectBlob); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("nil Odb.Hash err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := nilOdb.HashWithType([]byte("x"), ObjectBlob, ObjectIdSHA256); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("nil Odb.HashWithType err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := nilOdb.HashFile("README", ObjectBlob); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("nil Odb.HashFile err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := nilOdb.HashFileWithType("README", ObjectBlob, ObjectIdSHA256); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("nil Odb.HashFileWithType err = %v, want ErrorClassInvalid", err)
+	}
 }

@@ -521,8 +521,13 @@ type DiffOptions struct {
 
 	MaxSize int
 
-	OldPrefix   string
-	NewPrefix   string
+	OldPrefix string
+	NewPrefix string
+	// UpdateIndex controls whether workdir diff operations (such as
+	// DiffIndexToWorkdir, DiffTreeToWorkdir, and DiffTreeToWorkdirWithIndex)
+	// update the stat cache in .git/index. It is ignored by non-workdir diffs
+	// such as DiffTreeToTree or DiffBlobs, though out-of-range values are
+	// rejected consistently across all diff entrypoints.
 	UpdateIndex IndexUpdateMode
 }
 
@@ -699,6 +704,11 @@ func freeDiffOptions(copts *C.git_diff_options) {
 }
 
 func (v *Repository) DiffTreeToTree(oldTree, newTree *Tree, opts *DiffOptions) (*Diff, error) {
+	if opts != nil {
+		if err := validateIndexUpdateMode(opts.UpdateIndex); err != nil {
+			return nil, err
+		}
+	}
 	var diffPtr *C.git_diff
 	var oldPtr, newPtr *C.git_tree
 
@@ -730,6 +740,11 @@ func (v *Repository) DiffTreeToTree(oldTree, newTree *Tree, opts *DiffOptions) (
 }
 
 func (v *Repository) DiffTreeToWorkdir(oldTree *Tree, opts *DiffOptions) (*Diff, error) {
+	if opts != nil {
+		if err := validateIndexUpdateMode(opts.UpdateIndex); err != nil {
+			return nil, err
+		}
+	}
 	var diffPtr *C.git_diff
 	var oldPtr *C.git_tree
 
@@ -757,6 +772,11 @@ func (v *Repository) DiffTreeToWorkdir(oldTree *Tree, opts *DiffOptions) (*Diff,
 }
 
 func (v *Repository) DiffTreeToIndex(oldTree *Tree, index *Index, opts *DiffOptions) (*Diff, error) {
+	if opts != nil {
+		if err := validateIndexUpdateMode(opts.UpdateIndex); err != nil {
+			return nil, err
+		}
+	}
 	var diffPtr *C.git_diff
 	var oldPtr *C.git_tree
 	var indexPtr *C.git_index
@@ -790,6 +810,11 @@ func (v *Repository) DiffTreeToIndex(oldTree *Tree, index *Index, opts *DiffOpti
 }
 
 func (v *Repository) DiffTreeToWorkdirWithIndex(oldTree *Tree, opts *DiffOptions) (*Diff, error) {
+	if opts != nil {
+		if err := validateIndexUpdateMode(opts.UpdateIndex); err != nil {
+			return nil, err
+		}
+	}
 	var diffPtr *C.git_diff
 	var oldPtr *C.git_tree
 
@@ -817,6 +842,11 @@ func (v *Repository) DiffTreeToWorkdirWithIndex(oldTree *Tree, opts *DiffOptions
 }
 
 func (v *Repository) DiffIndexToWorkdir(index *Index, opts *DiffOptions) (*Diff, error) {
+	if opts != nil {
+		if err := validateIndexUpdateMode(opts.UpdateIndex); err != nil {
+			return nil, err
+		}
+	}
 	var diffPtr *C.git_diff
 	var indexPtr *C.git_index
 
@@ -846,6 +876,11 @@ func (v *Repository) DiffIndexToWorkdir(index *Index, opts *DiffOptions) (*Diff,
 // DiffBlobs performs a diff between two arbitrary blobs. You can pass
 // whatever file names you'd like for them to appear as in the diff.
 func DiffBlobs(oldBlob *Blob, oldAsPath string, newBlob *Blob, newAsPath string, opts *DiffOptions, fileCallback DiffForEachFileCallback, detail DiffDetail) error {
+	if opts != nil {
+		if err := validateIndexUpdateMode(opts.UpdateIndex); err != nil {
+			return err
+		}
+	}
 	var err error
 	data := &diffForEachCallbackData{
 		fileCallback: fileCallback,

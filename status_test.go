@@ -331,6 +331,13 @@ func TestStatusAndDiffUpdateIndexModes(t *testing.T) {
 		badDiffOpts.UpdateIndex = badMode
 		if _, err := repo.DiffIndexToWorkdir(nil, &badDiffOpts); err == nil {
 			t.Fatalf("DiffIndexToWorkdir(UpdateIndex=%d) unexpectedly succeeded", badMode)
+		} else if !IsErrorClass(err, ErrorClassInvalid) {
+			t.Fatalf("DiffIndexToWorkdir(UpdateIndex=%d) expected ErrorClassInvalid, got %v", badMode, err)
+		}
+		if err := DiffBlobs(nil, "a", nil, "b", &badDiffOpts, nil, DiffDetailFiles); err == nil {
+			t.Fatalf("DiffBlobs(UpdateIndex=%d) unexpectedly succeeded", badMode)
+		} else if !IsErrorClass(err, ErrorClassInvalid) {
+			t.Fatalf("DiffBlobs(UpdateIndex=%d) expected ErrorClassInvalid, got %v", badMode, err)
 		}
 	}
 

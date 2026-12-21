@@ -223,6 +223,31 @@ jobs:
           cat /tmp/legacy-build.log
           exit 1
         }
+    - name: Verify the ABI guard rejects libgit2 v2.0.0-rc.1 headers
+      run: |
+        git -C vendor/libgit2 rev-parse -q --verify 'refs/tags/v2.0.0-rc.1^{commit}' >/dev/null ||
+          git -C vendor/libgit2 fetch --depth=1 origin tag v2.0.0-rc.1
+        rc1_dir=$(mktemp -d)
+        trap 'rm -rf "$rc1_dir"' EXIT
+        git -C vendor/libgit2 archive v2.0.0-rc.1 include | tar -x -C "$rc1_dir"
+        mkdir -p "$rc1_dir/pkgconfig"
+        cat > "$rc1_dir/pkgconfig/libgit2.pc" <<EOF
+        prefix=$rc1_dir
+        includedir=\${prefix}/include
+        Name: libgit2
+        Description: libgit2 v2.0.0-rc.1 headers for negative ABI guard test
+        Version: 2.0.0-rc.1
+        Cflags: -I\${includedir}
+        EOF
+        if PKG_CONFIG_PATH="$rc1_dir/pkgconfig" \
+           go build --tags static ./... > /tmp/rc1-build.log 2>&1; then
+          echo "expected the v36 build against libgit2 v2.0.0-rc.1 to fail"
+          exit 1
+        fi
+        grep -Eq "git2go_requires_libgit2_v2_0_0_final_not_rc1|update_index" /tmp/rc1-build.log || {
+          cat /tmp/rc1-build.log
+          exit 1
+        }
 
   build-static-deprecate-hard:
     name: Go (bundled static, DEPRECATE_HARD=ON)

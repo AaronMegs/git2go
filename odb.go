@@ -423,6 +423,9 @@ func (v *Odb) ForEach(callback OdbForEachCallback) error {
 // yields a SHA256 id), while a standalone Odb from NewOdb uses the libgit2
 // default (SHA1). Use HashWithType to pick the type explicitly.
 func (v *Odb) Hash(data []byte, otype ObjectType) (oid *Oid, err error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	oid = new(Oid)
 
 	runtime.LockOSThread()
@@ -450,6 +453,9 @@ func (v *Odb) Hash(data []byte, otype ObjectType) (oid *Oid, err error) {
 // object database's configured object id type. It does not apply repository
 // filters (for example line-ending conversion).
 func (v *Odb) HashFile(path string, otype ObjectType) (*Oid, error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	return v.hashFileWithOidType(path, otype, ObjectIdType(v.oidType))
 }
 
