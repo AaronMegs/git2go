@@ -140,9 +140,10 @@ const (
 )
 
 type StatusOptions struct {
-	Show     StatusShow
-	Flags    StatusOpt
-	Pathspec []string
+	Show        StatusShow
+	Flags       StatusOpt
+	Pathspec    []string
+	UpdateIndex IndexUpdateMode
 }
 
 func (v *Repository) StatusList(opts *StatusOptions) (*StatusList, error) {
@@ -166,6 +167,7 @@ func (v *Repository) StatusList(opts *StatusOptions) (*StatusList, error) {
 
 		copts.show = C.git_status_show_t(opts.Show)
 		copts.pathspec = cpathspec
+		copts.update_index = C.git_index_update_t(opts.UpdateIndex)
 
 		flags := opts.Flags
 

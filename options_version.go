@@ -38,6 +38,10 @@ func checkOptionsVersions() error {
 			var o C.git_clone_options
 			return C.git_clone_options_init(&o, C.GIT_CLONE_OPTIONS_VERSION)
 		}},
+		{"git_commit_create_options", func() C.int {
+			var o C.git_commit_create_options
+			return C.git_commit_create_options_init(&o, C.GIT_COMMIT_CREATE_OPTIONS_VERSION)
+		}},
 		{"git_diff_options", func() C.int {
 			var o C.git_diff_options
 			return C.git_diff_options_init(&o, C.GIT_DIFF_OPTIONS_VERSION)

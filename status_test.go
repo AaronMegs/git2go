@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestStatusFile(t *testing.T) {
@@ -205,5 +206,98 @@ func TestStatusListRenames(t *testing.T) {
 	list.Free()
 	if entry.Status != StatusIndexRenamed {
 		t.Fatalf("expected StatusIndexRenamed, got %v", entry.Status)
+	}
+}
+
+func TestStatusAndDiffUpdateIndexModes(t *testing.T) {
+	t.Parallel()
+	repo := createTestRepo(t)
+	defer cleanupTestRepo(t, repo)
+
+	seedTestRepo(t, repo)
+
+	readmePath := filepath.Join(repo.Workdir(), "README")
+	indexPath := filepath.Join(repo.Path(), "index")
+
+	// Backdate both README and .git/index so that any stat-cache write to
+	// .git/index produces a deterministic mtime change without sleeping.
+	past := time.Now().Add(-10 * time.Second).Truncate(time.Second)
+	checkFatal(t, os.Chtimes(indexPath, past, past))
+	touched := past.Add(5 * time.Second)
+	checkFatal(t, os.Chtimes(readmePath, touched, touched))
+
+	indexStatBefore, err := os.Stat(indexPath)
+	checkFatal(t, err)
+
+	// StatusList with IndexUpdateNone must not touch .git/index.
+	list, err := repo.StatusList(&StatusOptions{
+		Show:        StatusShowIndexAndWorkdir,
+		UpdateIndex: IndexUpdateNone,
+	})
+	checkFatal(t, err)
+	list.Free()
+
+	indexStatAfterStatusNone, err := os.Stat(indexPath)
+	checkFatal(t, err)
+	if !indexStatAfterStatusNone.ModTime().Equal(indexStatBefore.ModTime()) {
+		t.Fatalf("StatusList(IndexUpdateNone) modified .git/index mtime: %v -> %v",
+			indexStatBefore.ModTime(), indexStatAfterStatusNone.ModTime())
+	}
+
+	// DiffIndexToWorkdir with IndexUpdateNone must not touch .git/index.
+	diffOpts, err := DefaultDiffOptions()
+	checkFatal(t, err)
+	diffOpts.UpdateIndex = IndexUpdateNone
+	diff, err := repo.DiffIndexToWorkdir(nil, &diffOpts)
+	checkFatal(t, err)
+	checkFatal(t, diff.Free())
+
+	indexStatAfterDiffNone, err := os.Stat(indexPath)
+	checkFatal(t, err)
+	if !indexStatAfterDiffNone.ModTime().Equal(indexStatBefore.ModTime()) {
+		t.Fatalf("DiffIndexToWorkdir(IndexUpdateNone) modified .git/index mtime: %v -> %v",
+			indexStatBefore.ModTime(), indexStatAfterDiffNone.ModTime())
+	}
+
+	// StatusList with IndexUpdateRequired updates .git/index stat cache.
+	list, err = repo.StatusList(&StatusOptions{
+		Show:        StatusShowIndexAndWorkdir,
+		UpdateIndex: IndexUpdateRequired,
+	})
+	checkFatal(t, err)
+	list.Free()
+
+	indexStatAfterStatusReq, err := os.Stat(indexPath)
+	checkFatal(t, err)
+	if !indexStatAfterStatusReq.ModTime().After(indexStatBefore.ModTime()) {
+		t.Fatalf("StatusList(IndexUpdateRequired) did not update .git/index mtime: before=%v after=%v",
+			indexStatBefore.ModTime(), indexStatAfterStatusReq.ModTime())
+	}
+
+	// Backdate .git/index and bump README again to verify DiffIndexToWorkdir
+	// with IndexUpdateRequired updates .git/index.
+	checkFatal(t, os.Chtimes(indexPath, past, past))
+	touched2 := past.Add(6 * time.Second)
+	checkFatal(t, os.Chtimes(readmePath, touched2, touched2))
+
+	diffOpts.UpdateIndex = IndexUpdateRequired
+	diff, err = repo.DiffIndexToWorkdir(nil, &diffOpts)
+	checkFatal(t, err)
+	checkFatal(t, diff.Free())
+
+	indexStatAfterDiffReq, err := os.Stat(indexPath)
+	checkFatal(t, err)
+	if !indexStatAfterDiffReq.ModTime().After(past) {
+		t.Fatalf("DiffIndexToWorkdir(IndexUpdateRequired) did not update .git/index mtime: before=%v after=%v",
+			past, indexStatAfterDiffReq.ModTime())
+	}
+
+	// StatusOptNoRefresh combined with IndexUpdateRequired must fail.
+	if _, err := repo.StatusList(&StatusOptions{
+		Show:        StatusShowIndexAndWorkdir,
+		Flags:       StatusOptNoRefresh,
+		UpdateIndex: IndexUpdateRequired,
+	}); err == nil {
+		t.Fatal("expected error combining StatusOptNoRefresh and IndexUpdateRequired")
 	}
 }

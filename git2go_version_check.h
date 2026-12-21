@@ -18,6 +18,7 @@
 #include <git2/version.h>
 #include <git2/oid.h>
 #include <git2/repository.h>
+#include <git2/status.h>
 
 /*
  * Use LIBGIT2_VERSION_*, never the LIBGIT2_VER_* aliases: upstream keeps the
@@ -54,5 +55,13 @@ typedef char git2go_git_oid_sha256_value_must_be_2[(GIT_OID_SHA256 == 2) ? 1 : -
 typedef char git2go_git_oid_size_must_be_33[(sizeof(git_oid) == 33) ? 1 : -1];
 typedef char git2go_git_oid_type_offset_must_be_0[(offsetof(git_oid, type) == 0) ? 1 : -1];
 typedef char git2go_git_oid_id_offset_must_be_1[(offsetof(git_oid, id) == 1) ? 1 : -1];
+
+/*
+ * Reject libgit2 v2.0.0-rc.1 (which already reports LIBGIT2_VERSION_MAJOR == 2
+ * but predates the v2.0.0 final status/diff update_index and status workdir
+ * APIs). GIT_STATUS_WORKDIR_NEW / GIT_INDEX_UPDATE_* are enums rather than
+ * preprocessor macros, so check the v2.0.0 final struct field instead.
+ */
+typedef char git2go_requires_libgit2_v2_0_0_final_not_rc1[(offsetof(git_status_options, update_index) > 0) ? 1 : -1];
 
 #endif /* GIT2GO_VERSION_CHECK_H */

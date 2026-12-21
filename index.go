@@ -33,6 +33,21 @@ const (
 	IndexAddCheckPathspec        IndexAddOption = C.GIT_INDEX_ADD_CHECK_PATHSPEC
 )
 
+// IndexUpdateMode controls how status and diff operations update the stat
+// cache in the repository's on-disk index (git_index_update_t).
+//
+// Since libgit2 v2.0.0, IndexUpdateDefault performs a best-effort update of
+// the index file. Pass IndexUpdateNone to suppress any index write side effect
+// (for example on read-only working trees or under concurrent index locks).
+type IndexUpdateMode int
+
+const (
+	IndexUpdateDefault    IndexUpdateMode = C.GIT_INDEX_UPDATE_DEFAULT
+	IndexUpdateNone       IndexUpdateMode = C.GIT_INDEX_UPDATE_NONE
+	IndexUpdateBestEffort IndexUpdateMode = C.GIT_INDEX_UPDATE_BEST_EFFORT
+	IndexUpdateRequired   IndexUpdateMode = C.GIT_INDEX_UPDATE_REQUIRED
+)
+
 // IndexStageState indicates the state of the git index.
 type IndexStageState int
 

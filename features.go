@@ -46,6 +46,9 @@ const (
 
 	// SHA256 object support
 	FeatureSHA256 Feature = C.GIT_FEATURE_SHA256
+
+	// libgit2 was built with HTTP support built-in
+	FeatureHTTP Feature = C.GIT_FEATURE_HTTP
 )
 
 // Features returns a bit-flag of Feature values indicating which features the

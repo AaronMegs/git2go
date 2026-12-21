@@ -521,8 +521,9 @@ type DiffOptions struct {
 
 	MaxSize int
 
-	OldPrefix string
-	NewPrefix string
+	OldPrefix   string
+	NewPrefix   string
+	UpdateIndex IndexUpdateMode
 }
 
 func DefaultDiffOptions() (DiffOptions, error) {
@@ -546,6 +547,7 @@ func DefaultDiffOptions() (DiffOptions, error) {
 		MaxSize:          int(opts.max_size),
 		OldPrefix:        "a",
 		NewPrefix:        "b",
+		UpdateIndex:      IndexUpdateMode(opts.update_index),
 	}, nil
 }
 
@@ -670,6 +672,7 @@ func populateDiffOptions(copts *C.git_diff_options, opts *DiffOptions, repo *Rep
 	copts.max_size = C.git_off_t(opts.MaxSize)
 	copts.old_prefix = C.CString(opts.OldPrefix)
 	copts.new_prefix = C.CString(opts.NewPrefix)
+	copts.update_index = C.git_index_update_t(opts.UpdateIndex)
 
 	if opts.NotifyCallback != nil {
 		notifyData := &diffNotifyCallbackData{

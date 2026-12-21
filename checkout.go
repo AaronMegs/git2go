@@ -51,6 +51,11 @@ const (
 )
 
 type CheckoutNotifyCallback func(why CheckoutNotifyType, path string, baseline, target, workdir DiffFile) error
+
+// CheckoutProgressCallback reports checkout progress. Since libgit2 v2.0.0,
+// libgit2 may invoke this callback during planning with an empty path ("")
+// and completed=0, total=0 before files are written; callers should not count
+// checked-out files solely by counting callback invocations.
 type CheckoutProgressCallback func(path string, completed, total uint)
 
 type CheckoutOptions struct {

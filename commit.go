@@ -250,32 +250,48 @@ type CommitCreateOptions struct {
 func (v *Repository) CreateCommitFromStage(message string, opts *CommitCreateOptions) (*Oid, error) {
 	oid := new(Oid)
 
+	var authorSig *C.git_signature
+	var committerSig *C.git_signature
+	var err error
+
+	if opts != nil {
+		if opts.Author != nil {
+			authorSig, err = opts.Author.toC()
+			if err != nil {
+				return nil, err
+			}
+			defer C.git_signature_free(authorSig)
+		}
+		if opts.Committer != nil {
+			committerSig, err = opts.Committer.toC()
+			if err != nil {
+				return nil, err
+			}
+			defer C.git_signature_free(committerSig)
+		}
+	}
+
 	cmsg := C.CString(message)
 	defer C.free(unsafe.Pointer(cmsg))
 
 	var copts C.git_commit_create_options
-	copts.version = C.GIT_COMMIT_CREATE_OPTIONS_VERSION
 
-	var authorSig *C.git_signature
-	var committerSig *C.git_signature
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	if ret := C.git_commit_create_options_init(&copts, C.GIT_COMMIT_CREATE_OPTIONS_VERSION); ret < 0 {
+		return nil, MakeGitError(ret)
+	}
 
 	if opts != nil {
 		if opts.AllowEmptyCommit {
 			C._go_git_commit_create_options_set_allow_empty(&copts, 1)
 		}
-		if opts.Author != nil {
-			authorSig, _ = opts.Author.toC()
-			if authorSig != nil {
-				defer C.git_signature_free(authorSig)
-				copts.author = authorSig
-			}
+		if authorSig != nil {
+			copts.author = authorSig
 		}
-		if opts.Committer != nil {
-			committerSig, _ = opts.Committer.toC()
-			if committerSig != nil {
-				defer C.git_signature_free(committerSig)
-				copts.committer = committerSig
-			}
+		if committerSig != nil {
+			copts.committer = committerSig
 		}
 		if opts.MessageEncoding != "" {
 			cenc := C.CString(opts.MessageEncoding)
@@ -283,9 +299,6 @@ func (v *Repository) CreateCommitFromStage(message string, opts *CommitCreateOpt
 			copts.message_encoding = cenc
 		}
 	}
-
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
 
 	ret := C.git_commit_create_from_stage(oid.outC(), v.ptr, cmsg, &copts)
 	runtime.KeepAlive(v)

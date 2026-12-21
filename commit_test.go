@@ -2,6 +2,7 @@ package git
 
 import (
 	"testing"
+	"time"
 )
 
 func TestCreateCommitFromStage(t *testing.T) {
@@ -72,5 +73,55 @@ func TestCreateCommitFromStageAllowEmpty(t *testing.T) {
 	checkFatal(t, err)
 	if oid == nil || oid.IsZero() {
 		t.Fatal("expected a valid commit OID for empty commit")
+	}
+}
+
+func TestCreateCommitFromStageSignatureValidation(t *testing.T) {
+	t.Parallel()
+	repo := createTestRepo(t)
+	defer cleanupTestRepo(t, repo)
+
+	cfg, err := repo.Config()
+	checkFatal(t, err)
+	defer cfg.Free()
+	checkFatal(t, cfg.SetString("user.name", "Default User"))
+	checkFatal(t, cfg.SetString("user.email", "default@example.com"))
+
+	seedTestRepo(t, repo)
+
+	// Invalid author signature (empty name/email) must return an error instead
+	// of silently falling back to the repository's default signature.
+	if _, err := repo.CreateCommitFromStage("invalid author", &CommitCreateOptions{
+		AllowEmptyCommit: true,
+		Author:           &Signature{Name: "", Email: "", When: time.Now()},
+	}); err == nil {
+		t.Fatal("expected error for invalid Author signature")
+	}
+
+	// Invalid committer signature must also return an error.
+	if _, err := repo.CreateCommitFromStage("invalid committer", &CommitCreateOptions{
+		AllowEmptyCommit: true,
+		Committer:        &Signature{Name: "", Email: "", When: time.Now()},
+	}); err == nil {
+		t.Fatal("expected error for invalid Committer signature")
+	}
+
+	// Explicit valid author and committer signatures are preserved.
+	when := time.Unix(1700000000, 0).UTC()
+	oid, err := repo.CreateCommitFromStage("explicit sigs", &CommitCreateOptions{
+		AllowEmptyCommit: true,
+		Author:           &Signature{Name: "Alice", Email: "alice@example.com", When: when},
+		Committer:        &Signature{Name: "Bob", Email: "bob@example.com", When: when},
+	})
+	checkFatal(t, err)
+
+	commit, err := repo.LookupCommit(oid)
+	checkFatal(t, err)
+	defer commit.Free()
+	if commit.Author().Name != "Alice" || commit.Author().Email != "alice@example.com" {
+		t.Fatalf("unexpected author: %+v", commit.Author())
+	}
+	if commit.Committer().Name != "Bob" || commit.Committer().Email != "bob@example.com" {
+		t.Fatalf("unexpected committer: %+v", commit.Committer())
 	}
 }

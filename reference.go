@@ -308,7 +308,7 @@ func (v *Reference) Owner() *Repository {
 }
 
 // Cmp compares v to ref2. It returns 0 on equality, otherwise a
-// stable sorting.
+// stable sorting. Since libgit2 v2.0.0, references are compared by name first.
 func (v *Reference) Cmp(ref2 *Reference) int {
 	ret := int(C.git_reference_cmp(v.ptr, ref2.ptr))
 	runtime.KeepAlive(v)
