@@ -139,8 +139,13 @@
 
 符号出现不等于行为正确。本轮另行验证四组合 clone、typed 读流、thin pack 生命周期、
 SHA256 多 pack 和传输后的 reflog 持久化；不能由引用比例推导「所有功能零缺口」。
-旧 pin 到当前 main 的公开头变化仅涉及版本、两个 config backend 符号导出和新增
-`git_transport_bundle`。bundle 可经现有 `Clone`/remote 入口使用，不必另暴露底层构造器。
+升级至 libgit2 `v2.0.0` 正式版后，上游公开头还引入了 `git_status_workdir`、
+`status`/`diff` 的 `update_index`（默认 best-effort 刷新 `.git/index` stat 缓存，
+git2go 已通过 `StatusOptions.UpdateIndex` / `DiffOptions.UpdateIndex` 暴露
+`IndexUpdateNone` 等模式以便在只读或并发持锁场景显式关闭写副作用）、统一回调
+`payload`、`git_transport_bundle`（可经现有 `Clone`/remote 入口使用）以及部分
+可选新扩展 API（如 `git_revwalk_pathspec`、`git_libgit2_buildinfo` 等，不阻塞
+核心路径）。
 
 ### 2.2 有意不绑定（非缺陷）
 

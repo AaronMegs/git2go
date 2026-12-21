@@ -29,6 +29,23 @@ Latest v2.0.0 compatibility updates:
     and a safe type assertion, and fixed `freeRevertOptions` returning early on
     non-nil `C.git_revert_options` pointers (which leaked checkout callback
     handles and option allocations on `Repository.Revert`).
+- Exposed `IndexUpdateMode` (`IndexUpdateDefault`, `IndexUpdateNone`,
+  `IndexUpdateBestEffort`, `IndexUpdateRequired`) on `StatusOptions.UpdateIndex`
+  and `DiffOptions.UpdateIndex`. Note that since libgit2 `v2.0.0`, status and
+  workdir diff operations default to best-effort updates of the `.git/index`
+  stat cache (`IndexUpdateDefault`); callers requiring strictly read-only
+  behavior should explicitly set `UpdateIndex: IndexUpdateNone`.
+- Hardened `git2go_version_check.h` with a compile-time field check on
+  `git_status_options.update_index` so `libgit2 v2.0.0-rc.1` (which already
+  reports `LIBGIT2_VERSION_MAJOR == 2` but predates the `v2.0.0` final status
+  APIs) is rejected early with a clear diagnostic.
+- Updated `CreateCommitFromStage` to initialize `git_commit_create_options` via
+  `git_commit_create_options_init` (and added it to `options_version.go`), and
+  to propagate `Author.toC()` / `Committer.toC()` errors instead of silently
+  falling back to the repository default signature.
+- Added `FeatureHTTP` (`GIT_FEATURE_HTTP`) to `features.go` and documented the
+  libgit2 `v2.0.0` `CheckoutProgressCallback` planning invocation (`""`, `0`,
+  `0`) and name-first `Reference.Cmp` ordering.
 - Added `TestSHA256SinglePackMultipleObjectsForEach` covering libgit2 `v2.0.0`'s
   upstream fix (`8c5a2a723`) for `git_pack_foreach_entry` on multi-object SHA256
   packfiles, and `TestCloneAndCheckoutSharedPayloadCallbacks` covering shared
