@@ -144,8 +144,17 @@ SHA256 多 pack 和传输后的 reflog 持久化；不能由引用比例推导�
 git2go 已通过 `StatusOptions.UpdateIndex` / `DiffOptions.UpdateIndex` 暴露
 `IndexUpdateNone` 等模式以便在只读或并发持锁场景显式关闭写副作用）、统一回调
 `payload`、`git_transport_bundle`（可经现有 `Clone`/remote 入口使用）以及部分
-可选新扩展 API（如 `git_revwalk_pathspec`、`git_libgit2_buildinfo` 等，不阻塞
-核心路径）。
+可选新扩展面。以下 `v2.0.0` 新增项当前有意暂未暴露（不阻塞核心路径，按需迭代）：
+
+- **`status` 新增常量与入口**（模块覆盖 6/8）：状态位 `GIT_STATUS_INDEX_COPIED`、
+  `GIT_STATUS_WORKDIR_UNREADABLE`、`GIT_STATUS_WORKDIR_COPIED`；选项位
+  `GIT_STATUS_INCLUDE_UNREADABLE`、`GIT_STATUS_INCLUDE_UNREADABLE_AS_UNTRACKED`、
+  `GIT_STATUS_EXCLUDE_UNTRACKED`、`GIT_STATUS_FIND_COPIES`、`GIT_STATUS_RENAMES_DEFAULT` /
+  `GIT_STATUS_RENAMES_ALL`；以及 `git_status_should_ignore`、`git_status_workdir_foreach`。
+- **其他 `v2.0.0` 可选扩展 API**：`git_commit_create_ext` / `git_commit_create_from_tree` /
+  `git_commit_amend_from_stage` / `git_commitbuilder_add_header`、`git_revwalk_pathspec`、
+  `git_index_extension_*`、`git_libgit2_buildinfo`；以及 `CheckoutProgressCallback` 的
+  C 侧取消返回值（为保持 v36 公开回调签名兼容暂不透传）。
 
 ### 2.2 有意不绑定（非缺陷）
 
@@ -213,7 +222,7 @@ git2go 正确使用了 `git_indexer_name`。
 上游的失败条件已核实（`src/libgit2/common.h` 的 `git_error__check_version`）：
 当传入版本超出运行库支持范围时返回 -1。
 
-由于版本偏斜是**全局静态属性**（不随调用变化），采用启动时一次性校验 22 个 options
+由于版本偏斜是**全局静态属性**（不随调用变化），采用启动时一次性校验 23 个 options
 结构，而非在约 30 个调用点分别检查：
 
 - 报错时机更早——在任何仓库被操作之前，而不是从某个无关操作里冒出来；
