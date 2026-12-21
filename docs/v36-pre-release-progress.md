@@ -4,7 +4,7 @@
 >
 > 预发布标签：`v36.0.0-pre.N`
 >
-> 当前基线（2026-10-21）：git2go `93ac057`；libgit2 main `42a89d7`（`2.0.0-rc.1`）
+> 当前基线（2026-12-21 补充）：上游 libgit2 已正式发布 **`v2.0.0`**（`b128392`），`feat-sha256-reftable` 已完成适配并计划先发布 `v36.0.0-pre.3`；下述正文保留 2026-10-21（`93ac057` / `42a89d7` `2.0.0-rc.1`）时的阶段记录，最新状态以 `CHANGELOG.md` 与 `docs/capability-boundaries.md` 为准。
 
 本文件按执行顺序记录 v36-pre 发布准备工作。除已同步的 §7 发布条件外，§1–14 保留各阶段
 历史方案与当时验证，不代表当前 CI、编辑器或上游 main 状态。最新适配见 §15，完整验证
@@ -20,7 +20,7 @@
 | 4 | 生成正式 Changelog / pre-release notes | ✅ 已完成 |
 | 5 | 增加 SHA256 push/receive-pack 测试 | ✅ 已完成（本地真实 receive-pack；外部网络服务留待第 7 项） |
 | 6 | 审计 deprecated libgit2 API，并验证 `DEPRECATE_HARD=ON` | ✅ 已完成 |
-| 7 | 等待上游稳定版本、更新守卫和跨平台正式包验证 | 外部阻塞（已有 `v2.0.0-rc.1`；最新稳定系列仍为 `v1.9.7`） |
+| 7 | 等待上游稳定版本、更新守卫和跨平台正式包验证 | 进行中（libgit2 `v2.0.0` 已发布且版本守卫已升级至 `>= 2.0.0`；先发 `v36.0.0-pre.3`，待跨平台 CI / 正式包验证后发 `v36.0.0`） |
 | 8 | 绑定 `git_object_id_from_file` 文件路径类型化 hash | ✅ 已完成 |
 | 9 | 修复 Go 1.14+ 自动 vendor 模式导致的 GitHub CI 全任务失败 | ✅ 已完成 |
 | 10 | 升级 libgit2 pin 至 `0551dfd4` 并清除全部 hard-deprecated 依赖 | ✅ 已完成 |

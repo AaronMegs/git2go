@@ -1,8 +1,8 @@
 # Changelog
 
-## v36.0.0-pre.1 (unreleased)
+## v36.0.0-pre.3 (unreleased)
 
-First prerelease of the git2go v36 line. This line targets libgit2's promoted,
+Prerelease of the git2go v36 line (superseding `v36.0.0-pre.1` / `v36.0.0-pre.2`). This line targets libgit2's promoted,
 typed object-id ABI and supports SHA1 and SHA256 in the same build, together
 with the reftable reference-storage backend. SHA1 and the `files` reference
 backend remain the defaults.
@@ -25,6 +25,10 @@ Latest v2.0.0 compatibility updates:
     and `git_stash_apply_options` from deprecated per-callback payload fields to
     the unified `payload` field so `DEPRECATE_HARD=ON` (`-DGIT_DEPRECATE_HARD`)
     builds stay clean.
+  - Guarded `checkoutOptionsFromC` payload recovery with `pointerHandles.GetOk`
+    and a safe type assertion, and fixed `freeRevertOptions` returning early on
+    non-nil `C.git_revert_options` pointers (which leaked checkout callback
+    handles and option allocations on `Repository.Revert`).
 - Added `TestSHA256SinglePackMultipleObjectsForEach` covering libgit2 `v2.0.0`'s
   upstream fix (`8c5a2a723`) for `git_pack_foreach_entry` on multi-object SHA256
   packfiles, and `TestCloneAndCheckoutSharedPayloadCallbacks` covering shared
@@ -234,7 +238,7 @@ integration and verification record.
   deprecated declaration rather than merely not linking one. New jobs cover the
   reftable/refdb suite under the race detector, the `libgit2_no_reftable`
   opt-out build, `gofmt`/`go vet`, and a negative test asserting the ABI guard
-  rejects libgit2 v1.9.7.
+  rejects libgit2 v1.9.8.
 
 ### Security
 
@@ -315,7 +319,8 @@ integration and verification record.
 
 ### Prerelease policy
 
-Until libgit2 publishes a formal release containing the promoted typed object-id
-ABI, v36 releases use tags `v36.0.0-pre.N`. The stable `v36.0.0` release remains
-blocked on the upstream version, final version guards and official package
-validation on supported platforms.
+Upstream libgit2 has now published `v2.0.0` containing the promoted typed
+object-id ABI, so the upstream version blocker is resolved. Until the v36 line
+completes cross-platform CI and package validation on `main`, releases continue
+to use `v36.0.0-pre.N` tags (starting with `v36.0.0-pre.3` for the libgit2
+`v2.0.0` baseline) before cutting the stable `v36.0.0` release.

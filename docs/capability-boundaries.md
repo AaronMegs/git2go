@@ -259,13 +259,13 @@ python3 script/audit-binding-coverage.py oid odb      # 指定模块的未绑定
 | 10 | 统一 `Free()` 签名（5 个底层 void 的 `Free() error` 已全部幂等化；`RegisteredSmartTransport.Free() error` 需保留真实注销错误） | **推迟至 v37**：v36 保持兼容，避免无安全收益的编译期破坏 |
 | ~~11~~ | ~~移除 `git_openssl_set_locking` 的进程级副作用~~ | **已完成（2026-11-19）**：`git.go` `init()` 不再调用 `git_openssl_set_locking()` |
 
-### 3.3 外部阻塞
+### 3.3 外部阻塞与发布状态
 
-| # | 项 | 阻塞点 |
+| # | 项 | 状态 / 阻塞点 |
 | --- | --- | --- |
-| 12 | 稳定 `v36.0.0` | 上游未发布含 promoted typed OID 的正式版（§1.2.2） |
+| 12 | 稳定 `v36.0.0` | ~~上游未发布正式版~~ **上游阻塞已解除**（libgit2 `v2.0.0` 已发布，见 §1.2.2）；当前先发 `v36.0.0-pre.3`，待跨平台 CI 与正式包验证后发布 `v36.0.0` |
 | 13 | reftable 引用事务 | 需上游 refdb vtable 扩展（§1.2.1） |
-| 14 | Windows / Linux 平台验证 | 依赖 CI 与第 12 项 |
+| 14 | Windows / Linux 平台验证 | 依赖跨平台 CI（Linux / macOS / Windows）与正式包验证 |
 
 ### 3.4 可选的功能扩展（超出本次范围）
 
@@ -287,5 +287,6 @@ stack，绑定 worktree 后才需要考虑该路径的测试覆盖。
 - clone 回调的普通错误、nil 返回、panic 及 `panic(nil)` 兼容语义均有回归测试。
 
 `git_odb_backend_pack` 已绑定，不再列为遗留缺口。上游公共事务接入、namespace 和混合
-OID pack 缓存限制仍然存在；完整平台验证与稳定版发布条件仍待外部验证，详见 §1。
+OID pack 缓存限制仍然存在；上游版本阻塞已随 libgit2 `v2.0.0` 解除，当前先推进
+`v36.0.0-pre.3`，稳定版 `v36.0.0` 发布前仍待完整跨平台 CI 与正式包验证，详见 §1。
 `libgit2_no_reftable` 是 Go 绑定的关闭轨道，不等于对所有关闭 reftable 的 C 构建做过测试。

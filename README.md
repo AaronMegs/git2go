@@ -21,10 +21,10 @@ Due to the fact that Go 1.11 module versions have semantic meaning and don't nec
 | 0.28    | v28           |
 | 0.27    | v27           |
 
-You can import them in your project with the version's major number as a suffix. The promoted-SHA256 baseline targets libgit2 `v2.0.0+`, uses the `/v36` module path, and requires **Go 1.26 or newer** (matching `go 1.26.0` in `go.mod`):
+You can import them in your project with the version's major number as a suffix. The promoted-SHA256 baseline targets libgit2 `v2.0.0+`, uses the `/v36` module path, and requires **Go 1.26 or newer** (matching `go 1.26.0` in `go.mod`). While `v36` is still in prerelease (`v36.0.0-pre.N`, next tag `v36.0.0-pre.3`), specify the prerelease tag explicitly:
 
 ```sh
-go get github.com/libgit2/git2go/v36
+go get github.com/libgit2/git2go/v36@v36.0.0-pre.3
 ```
 ```go
 import "github.com/libgit2/git2go/v36"
