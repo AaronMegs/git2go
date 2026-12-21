@@ -7,12 +7,28 @@ typed object-id ABI and supports SHA1 and SHA256 in the same build, together
 with the reftable reference-storage backend. SHA1 and the `files` reference
 backend remain the defaults.
 
-The vendored libgit2 baseline is now main at `d2f3d8f` (`2.0.0-rc.1`).
-This includes the updated reftable implementation, bundle clone/fetch, the
-modernized `git_status_workdir` status APIs, and upstream SHA256/security fixes.
+The vendored libgit2 baseline is now the released **`v2.0.0`** (`b128392`).
+This includes promoted SHA256, reftable reference storage, bundle clone/fetch,
+the modernized `git_status_workdir` status APIs, unified callback payloads, and
+upstream SHA256/security fixes.
 
-Latest main compatibility updates:
+Latest v2.0.0 compatibility updates:
 
+- Updated `vendor/libgit2` to official release tag `v2.0.0` (`b128392`) and
+  raised the compile-time version guard (`git2go_version_check.h`) and
+  `TestVersion` floor to require `libgit2 >= 2.0.0`.
+- Adapted to libgit2 `v2.0.0` callback breaking changes:
+  - `checkoutProgressCallback` now returns `C.int` (matching the new
+    `int (*git_checkout_progress_cb)(...)` cancellation signature) with
+    `recoverCallbackCode` panic containment.
+  - Migrated `git_checkout_options`, `git_clone_options`, `git_indexer_options`,
+    and `git_stash_apply_options` from deprecated per-callback payload fields to
+    the unified `payload` field so `DEPRECATE_HARD=ON` (`-DGIT_DEPRECATE_HARD`)
+    builds stay clean.
+- Added `TestSHA256SinglePackMultipleObjectsForEach` covering libgit2 `v2.0.0`'s
+  upstream fix (`8c5a2a723`) for `git_pack_foreach_entry` on multi-object SHA256
+  packfiles, and `TestCloneAndCheckoutSharedPayloadCallbacks` covering shared
+  clone/checkout payloads and checkout progress callbacks.
 - Migrated `status.go` from deprecated `git_status_list_*` / `GIT_STATUS_WT_*` /
   `GIT_STATUS_OPT_*` APIs to `git_status_workdir`, `git_status_entrycount`,
   `git_status_free`, `GIT_STATUS_WORKDIR_*`, and `GIT_STATUS_*`, preserving

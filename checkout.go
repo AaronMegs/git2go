@@ -3,7 +3,7 @@ package git
 /*
 #include <git2.h>
 
-extern void _go_git_populate_checkout_callbacks(git_checkout_options *opts);
+extern void _go_git_populate_checkout_callbacks(git_checkout_options *opts, int notify_cb, int progress_cb);
 */
 import "C"
 import (
@@ -76,11 +76,14 @@ func checkoutOptionsFromC(c *C.git_checkout_options) CheckoutOptions {
 		FileOpenFlags:  int(c.file_open_flags),
 		NotifyFlags:    CheckoutNotifyType(c.notify_flags),
 	}
-	if c.notify_payload != nil {
-		opts.NotifyCallback = pointerHandles.Get(c.notify_payload).(*checkoutCallbackData).options.NotifyCallback
-	}
-	if c.progress_payload != nil {
-		opts.ProgressCallback = pointerHandles.Get(c.progress_payload).(*checkoutCallbackData).options.ProgressCallback
+	if c.payload != nil {
+		data := pointerHandles.Get(c.payload).(*checkoutCallbackData)
+		if c.notify_cb != nil {
+			opts.NotifyCallback = data.options.NotifyCallback
+		}
+		if c.progress_cb != nil {
+			opts.ProgressCallback = data.options.ProgressCallback
+		}
 	}
 	if c.target_directory != nil {
 		opts.TargetDirectory = C.GoString(c.target_directory)
@@ -98,8 +101,8 @@ func checkoutNotifyCallback(
 	why C.git_checkout_notify_t,
 	cpath *C.char,
 	cbaseline, ctarget, cworkdir, handle unsafe.Pointer,
-) C.int {
-	defer recoverVoidCallback()
+) (ret C.int) {
+	defer recoverCallbackCode(&ret)
 	if handle == nil {
 		return C.int(ErrorCodeOK)
 	}
@@ -131,13 +134,17 @@ func checkoutProgressCallback(
 	path *C.char,
 	completed_steps, total_steps C.size_t,
 	handle unsafe.Pointer,
-) {
-	defer recoverVoidCallback()
+) (ret C.int) {
+	defer recoverCallbackCode(&ret)
+	if handle == nil {
+		return C.int(ErrorCodeOK)
+	}
 	data := pointerHandles.Get(handle).(*checkoutCallbackData)
 	if data.options.ProgressCallback == nil {
-		return
+		return C.int(ErrorCodeOK)
 	}
 	data.options.ProgressCallback(C.GoString(path), uint(completed_steps), uint(total_steps))
+	return C.int(ErrorCodeOK)
 }
 
 // populateCheckoutOptions populates the provided C-struct with the contents of
@@ -155,18 +162,12 @@ func populateCheckoutOptions(copts *C.git_checkout_options, opts *CheckoutOption
 	copts.file_mode = C.uint(opts.FileMode.Perm())
 	copts.notify_flags = C.uint(opts.NotifyFlags)
 	if opts.NotifyCallback != nil || opts.ProgressCallback != nil {
-		C._go_git_populate_checkout_callbacks(copts)
+		C._go_git_populate_checkout_callbacks(copts, cbool(opts.NotifyCallback != nil), cbool(opts.ProgressCallback != nil))
 		data := &checkoutCallbackData{
 			options:     opts,
 			errorTarget: errorTarget,
 		}
-		payload := pointerHandles.Track(data)
-		if opts.NotifyCallback != nil {
-			copts.notify_payload = payload
-		}
-		if opts.ProgressCallback != nil {
-			copts.progress_payload = payload
-		}
+		copts.payload = pointerHandles.Track(data)
 	}
 	if opts.TargetDirectory != "" {
 		copts.target_directory = C.CString(opts.TargetDirectory)
@@ -191,10 +192,8 @@ func freeCheckoutOptions(copts *C.git_checkout_options) {
 	if copts.paths.count > 0 {
 		freeStrarray(&copts.paths)
 	}
-	if copts.notify_payload != nil {
-		pointerHandles.Untrack(copts.notify_payload)
-	} else if copts.progress_payload != nil {
-		pointerHandles.Untrack(copts.progress_payload)
+	if copts.payload != nil {
+		pointerHandles.Untrack(copts.payload)
 	}
 }
 

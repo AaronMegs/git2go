@@ -244,6 +244,59 @@ func TestCloneBundleFormats(t *testing.T) {
 	}
 }
 
+// TestCloneAndCheckoutSharedPayloadCallbacks verifies libgit2 v2.0.0's unified
+// callback payload on git_clone_options and git_checkout_options as well as the
+// int-returning git_checkout_progress_cb.
+func TestCloneAndCheckoutSharedPayloadCallbacks(t *testing.T) {
+	t.Parallel()
+	src := createTestRepo(t)
+	defer cleanupTestRepo(t, src)
+	seedTestRepo(t, src)
+
+	var repoCalled, remoteCalled, notifyCount, progressCount int
+	dstPath := filepath.Join(t.TempDir(), "clone")
+
+	cloned, err := Clone(src.Path(), dstPath, &CloneOptions{
+		RepositoryCreateCallback: func(path string, bare bool) (*Repository, error) {
+			repoCalled++
+			return InitRepository(path, bare)
+		},
+		RemoteCreateCallback: func(r *Repository, name, url string) (*Remote, error) {
+			remoteCalled++
+			return r.Remotes.Create(name, url)
+		},
+		CheckoutOptions: CheckoutOptions{
+			Strategy:    CheckoutSafe,
+			NotifyFlags: CheckoutNotifyUpdated | CheckoutNotifyAll,
+			NotifyCallback: func(why CheckoutNotifyType, path string, baseline, target, workdir DiffFile) error {
+				notifyCount++
+				return nil
+			},
+			ProgressCallback: func(path string, completed, total uint) {
+				progressCount++
+			},
+		},
+	})
+	checkFatal(t, err)
+	defer cloned.Free()
+
+	if repoCalled != 1 {
+		t.Fatalf("RepositoryCreateCallback called %d times, want 1", repoCalled)
+	}
+	if remoteCalled != 1 {
+		t.Fatalf("RemoteCreateCallback called %d times, want 1", remoteCalled)
+	}
+	if notifyCount == 0 {
+		t.Fatal("CheckoutOptions.NotifyCallback was not invoked")
+	}
+	if progressCount == 0 {
+		t.Fatal("CheckoutOptions.ProgressCallback was not invoked")
+	}
+	if _, err := os.Stat(filepath.Join(dstPath, "README")); err != nil {
+		t.Fatalf("cloned README missing: %v", err)
+	}
+}
+
 // TestCloneWithExternalHTTPUrl
 func TestCloneWithExternalHTTPUrl(t *testing.T) {
 	requiresNetwork(t)

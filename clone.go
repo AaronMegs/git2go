@@ -165,12 +165,7 @@ func populateCloneOptions(copts *C.git_clone_options, opts *CloneOptions, errorT
 			errorTarget: errorTarget,
 		}
 		C._go_git_populate_clone_callbacks(copts, cbool(opts.RepositoryCreateCallback != nil), cbool(opts.RemoteCreateCallback != nil))
-		if opts.RemoteCreateCallback != nil {
-			copts.remote_cb_payload = pointerHandles.Track(data)
-		}
-		if opts.RepositoryCreateCallback != nil {
-			copts.repository_cb_payload = pointerHandles.Track(data)
-		}
+		copts.payload = pointerHandles.Track(data)
 	}
 
 	return copts
@@ -184,11 +179,8 @@ func freeCloneOptions(copts *C.git_clone_options) {
 	freeCheckoutOptions(&copts.checkout_opts)
 	freeFetchOptions(&copts.fetch_opts)
 
-	if copts.remote_cb_payload != nil {
-		pointerHandles.Untrack(copts.remote_cb_payload)
-	}
-	if copts.repository_cb_payload != nil {
-		pointerHandles.Untrack(copts.repository_cb_payload)
+	if copts.payload != nil {
+		pointerHandles.Untrack(copts.payload)
 	}
 
 	C.free(unsafe.Pointer(copts.checkout_branch))

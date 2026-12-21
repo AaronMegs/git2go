@@ -1,7 +1,7 @@
 # 能力边界与绑定覆盖率
 
-> 基线：git2go `feat-sha256-reftable`；libgit2 main `d2f3d8f`（本次直查官方 main，版本 `2.0.0-rc.1`）
-> 审计日期：2026-10-21；以下结论限定于这一 pin，不表示未来 main 自动兼容。
+> 基线：git2go `feat-sha256-reftable`；libgit2 **`v2.0.0`**（`b128392`，正式发布版）
+> 审计日期：2026-12-21；以下结论基于 `v2.0.0` 正式版复核。
 >
 > 本文回答两个问题：**当前能做什么、不能做什么**（能力边界），以及**哪些绑定尚未完成**
 > （覆盖率缺口）。区分「上游限制」「有意不绑定」「真实缺口」三类，避免把设计决策误读为
@@ -49,19 +49,16 @@
 需要单条更新时可直接使用 `References.Create`；需要多引用全有全无时，不能把 files
 事务当作 reftable 原子批次的等价替代。
 
-#### 1.2.2 稳定版 `v36.0.0` 被上游阻塞
+#### 1.2.2 上游正式版状态（已解除阻塞）
 
-本次查询官方标签：最新稳定系列为 **v1.9.7**，另有 **v2.0.0-rc.1**（含 promoted typed OID，
-仍是候选版）。不能再称「没有任何 release 包含该 ABI」，但稳定发布条件仍未满足。
-v1.9.7 的 `include/git2/oid.h` 中：
+上游已于 2026-12 正式发布 **libgit2 `v2.0.0`**（`b128392`，含 promoted typed OID 与 reftable，
+`LIBGIT2_VERSION = "2.0.0"`, `LIBGIT2_VERSION_PRERELEASE = NULL`），`v36.0.0` 的上游版本阻塞已解除。
+旧 1.9.x 维护系列最新正式版为 **v1.9.8**（默认 20 字节 `git_oid` ABI），仍由 git2go v35 维护线支持：
 
-- 无 `git_object_id_options`（promoted typed OID 的标志性类型）；
-- SHA256 仍在 `#ifdef GIT_EXPERIMENTAL_SHA256` 之后；
-- 默认构建的 `GIT_OID_MAX_SIZE` 仍为 20。
-
-因此 promoted typed OID **尚未进入任何正式发布**。当前只能发 `v36.0.0-pre.N`；
-本线的 ABI 守卫要求 `GIT_OID_MAX_SIZE == 32`，对 v1.9.x 会正确地编译期拒绝
-（CI 的 `reject-legacy-v1-9-7` job 覆盖）。
+- `v1.9.x` 无 `git_object_id_options`，SHA256 仍在 `#ifdef GIT_EXPERIMENTAL_SHA256` 之后，
+  默认构建的 `GIT_OID_MAX_SIZE` 仍为 20；
+- 本线 ABI 守卫（`git2go_version_check.h`）要求 `LIBGIT2_VERSION_MAJOR >= 2` 且
+  `GIT_OID_MAX_SIZE == 32`，对 `v1.9.x` 会在编译期明确拒绝（CI 的 `reject-legacy-v1-9-8` job 覆盖）。
 
 #### 1.2.3 clone 引用格式：绑定缺口已补齐
 
@@ -96,29 +93,16 @@ v1.9.7 的 `include/git2/oid.h` 中：
 未作为依赖错误行为的常驻测试。绑定层没有修改 vendored 源码或加进程级缓存绕过。
 正常的同格式多 pack 读取、枚举与重开由 `TestSHA256PackDirectoryMultiplePacks` 覆盖。
 
-#### 1.2.6 SHA256 packfile 上 `Odb.ForEach` 步长硬编码缺陷（上游 `pack.c:1354`）
+#### 1.2.6 SHA256 packfile 上 `Odb.ForEach` 步长硬编码缺陷（已于 `v2.0.0` 修复）
 
-当前 pin 的上游 libgit2 `d2f3d8ff9`（`2.0.0-rc.1`）在 `src/libgit2/pack.c:1354` 的
-`git_pack_foreach_entry` 中存在 SHA-1 步长硬编码：
+早期 `2.0.0-rc.1`（`42a89d7cc` / `d2f3d8ff9`）在 `src/libgit2/pack.c` 的
+`git_pack_foreach_entry` 中曾硬编码 20 字节步长 `index[5 * (current - off)]`，导致包含
+≥ 2 个对象的 SHA-256 packfile 通过 `Odb.ForEach` 枚举时返回错位伪 OID。
 
-```c
-git_vector_foreach(&offsets, i, current)
-    git_vector_insert(&oids, (void*)&index[5 * (current - off)]);
-```
-
-由于 `current - off = 4 * k`，`5 * (current - off)` 恒等于 `20 * k`（仅对 20 字节 SHA-1 成立），
-在 32 字节 SHA-256 pack v2 `.idx` 上（正确步长应为 `((current - off) / 4) * p->oid_size`），
-当 packfile 包含 **≥ 2 个对象** 时，除索引 `0` 以外的对象 OID 都会从错位偏移切出拼接伪 OID，
-紧接着对其调用 `Odb.ReadHeader` / `Odb.Read` 会返回 `object not found`。
-
-- 注意：`git_packbuilder_write` / `git_indexer_commit` 写出的 SHA-256 `.pack`/`.idx` 本身合法
-  （在 SHA-256 仓库内 `git verify-pack -v` 返回 `ok`），单对象按 OID 精确查找（`ReadHeader`/`Read`/`Exists`）
-  也正常；受影响的是 `Odb.ForEach`（底层 `git_pack_foreach_entry`）。
-- 绑定层未修改 vendored 上游 C 源码；上游修复前，调用方若需枚举 SHA-256 packfile 中的全部对象，
-  应避免依赖 `Odb.ForEach`（例如直接按 Git pack index v2 规范读取 `.idx` OID 表）。
-- 上游修复方向为将 `pack.c:1354` 改为 `&index[((size_t)(current - off) / 4) * p->oid_size]`；
-  待修复合入并更新 libgit2 pin 后，应在 `repository_sha256_test.go` 补充「单 pack 含多对象」的
-  `Odb.ForEach` 回归测试。
+- **已修复**：libgit2 `v2.0.0`（上游提交 `8c5a2a723`）已改为 `&index[(p->oid_size / 4) * (current - off)]`。
+- **回归验证**：`repository_sha256_test.go` 中的 `TestSHA256SinglePackMultipleObjectsForEach`
+  覆盖单 pack 含 5 个 SHA-256 对象在 `one-pack` 与 `pack-dir` 后端下的 `Odb.ForEach`、
+  `Exists`、`ReadHeader` 与 `Read` 全链路校验。
 
 ### 1.3 平台验证边界
 

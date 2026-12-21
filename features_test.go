@@ -8,11 +8,9 @@ import (
 func TestVersion(t *testing.T) {
 	major, minor, patch := Version()
 
-	// v36-pre targets the promoted typed-OID libgit2 main ABI. The version
-	// header still reports 1.9.x, so capability/layout guards carry the ABI
-	// check while this assertion preserves the historical numeric floor.
-	if major < 1 || (major == 1 && minor < 9) {
-		t.Fatalf("unexpected libgit2 version %d.%d.%d, want >= 1.9.0", major, minor, patch)
+	// v36 targets libgit2 v2.0+ with promoted typed object ids and reftable.
+	if major < 2 {
+		t.Fatalf("unexpected libgit2 version %d.%d.%d, want >= 2.0.0", major, minor, patch)
 	}
 	if patch < 0 {
 		t.Fatalf("negative patch version: %d", patch)

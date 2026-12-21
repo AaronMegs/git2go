@@ -1,7 +1,7 @@
 /*
- * git2go v36-pre / libgit2 main compatibility guard.
+ * git2go v36 / libgit2 v2.0 compatibility guard.
  *
- * The v36 line targets libgit2 main, which has promoted typed object ids
+ * The v36 line targets libgit2 v2.0+, which promoted typed object ids
  * (SHA1 + SHA256) out of the experimental gate and added the reftable
  * reference-storage backend. It is deliberately NOT ABI-compatible with the
  * released libgit2 v1.9.x, whose git_oid is the legacy 20-byte SHA1-only
@@ -28,21 +28,20 @@
 # error "Cannot determine the libgit2 version; LIBGIT2_VERSION_MAJOR/LIBGIT2_VERSION_MINOR are not defined by the libgit2 headers being used"
 #endif
 
-#if LIBGIT2_VERSION_MAJOR < 1
-# error "Unsupported libgit2 version; git2go v36-pre requires libgit2 main with promoted typed object ids and reftable support."
+#if LIBGIT2_VERSION_MAJOR < 2
+# error "Unsupported libgit2 version; git2go v36 requires libgit2 >= 2.0.0 with promoted typed object ids and reftable support. Released v1.9.x is supported by the v35 line."
 #endif
 
 /*
- * Capability checks define the real ABI contract. The current main baseline
- * reports 2.0.0-rc.1; earlier promoted-OID snapshots still reported 1.9.x.
+ * Capability checks define the real ABI contract alongside the v2.0+ floor.
  */
 #if !defined(GIT_OID_SHA256_SIZE) || !defined(GIT_OBJECT_ID_OPTIONS_VERSION) || !defined(GIT_INDEX_OPTIONS_VERSION) || !defined(GIT_DIFF_PARSE_OPTIONS_VERSION)
-# error "This git2go requires libgit2's promoted typed object-id API (SHA256 plus object-id/index/diff options); use the pinned vendored baseline or a compatible release"
+# error "This git2go requires libgit2's promoted typed object-id API (SHA256 plus object-id/index/diff options); use libgit2 v2.0.0 or newer"
 #endif
 
 /* Promoted SHA256 ABI: one type byte plus a 32-byte maximum oid. */
 #if GIT_OID_MAX_SIZE != 32
-# error "Incompatible libgit2: git2go v36-pre requires promoted typed object ids (GIT_OID_MAX_SIZE == 32). Released v1.9.x is supported by the v35 line."
+# error "Incompatible libgit2: git2go v36 requires promoted typed object ids (GIT_OID_MAX_SIZE == 32). Released v1.9.x is supported by the v35 line."
 #endif
 
 /*

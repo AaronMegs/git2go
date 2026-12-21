@@ -157,10 +157,12 @@ void _go_git_populate_clone_callbacks(git_clone_options *opts, int repository_cb
 		opts->remote_cb = (git_remote_create_cb)&remoteCreateCallback;
 }
 
-void _go_git_populate_checkout_callbacks(git_checkout_options *opts)
+void _go_git_populate_checkout_callbacks(git_checkout_options *opts, int notify_cb, int progress_cb)
 {
-	opts->notify_cb = (git_checkout_notify_cb)&checkoutNotifyCallback;
-	opts->progress_cb = (git_checkout_progress_cb)&checkoutProgressCallback;
+	if (notify_cb)
+		opts->notify_cb = (git_checkout_notify_cb)&checkoutNotifyCallback;
+	if (progress_cb)
+		opts->progress_cb = (git_checkout_progress_cb)&checkoutProgressCallback;
 }
 
 int _go_git_visit_submodule(git_repository *repo, void *fct)
@@ -526,11 +528,11 @@ int _go_git_indexer_new(
 		unsigned int mode,
 		git_odb *odb,
 		int oid_type,
-		void *progress_cb_payload)
+		void *payload)
 {
 	git_indexer_options indexer_options = GIT_INDEXER_OPTIONS_INIT;
 	indexer_options.progress_cb = transfer_progress_callback;
-	indexer_options.progress_cb_payload = progress_cb_payload;
+	indexer_options.payload = payload;
 	indexer_options.mode = mode;
 	indexer_options.odb = odb;
 	indexer_options.oid_type = oid_type ? (git_oid_t)oid_type : GIT_OID_DEFAULT;

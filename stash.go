@@ -232,7 +232,7 @@ func populateStashApplyOptions(copts *C.git_stash_apply_options, opts *StashAppl
 			errorTarget: errorTarget,
 		}
 		C._go_git_populate_stash_apply_callbacks(copts)
-		copts.progress_payload = pointerHandles.Track(progressData)
+		copts.payload = pointerHandles.Track(progressData)
 	}
 	return copts
 }
@@ -241,8 +241,8 @@ func freeStashApplyOptions(copts *C.git_stash_apply_options) {
 	if copts == nil {
 		return
 	}
-	if copts.progress_payload != nil {
-		pointerHandles.Untrack(copts.progress_payload)
+	if copts.payload != nil {
+		pointerHandles.Untrack(copts.payload)
 	}
 	freeCheckoutOptions(&copts.checkout_options)
 }

@@ -455,3 +455,118 @@ func TestSHA256DiffFromBufferWithOidType(t *testing.T) {
 		t.Error("parsing a 64-hex patch as SHA1 unexpectedly succeeded")
 	}
 }
+
+// TestSHA256SinglePackMultipleObjectsForEach verifies the libgit2 v2.0.0 fix
+// (commit 8c5a2a723) for git_pack_foreach_entry on SHA256 pack v2 indexes:
+// enumerating a single packfile with multiple objects must yield accurate
+// 32-byte SHA256 OIDs that all resolve via Exists, ReadHeader, and Read.
+func TestSHA256SinglePackMultipleObjectsForEach(t *testing.T) {
+	repo := createTestRepoSHA256(t)
+	defer cleanupTestRepo(t, repo)
+
+	odb, err := repo.Odb()
+	checkFatal(t, err)
+	defer odb.Free()
+
+	builder, err := repo.NewPackbuilder()
+	checkFatal(t, err)
+	defer builder.Free()
+
+	expected := map[string]string{}
+	payloads := []string{
+		"sha256 single-pack object alpha\n",
+		"sha256 single-pack object beta\n",
+		"sha256 single-pack object gamma\n",
+		"sha256 single-pack object delta\n",
+		"sha256 single-pack object epsilon\n",
+	}
+	for _, payload := range payloads {
+		id, err := odb.Write([]byte(payload), ObjectBlob)
+		checkFatal(t, err)
+		expected[id.String()] = payload
+		checkFatal(t, builder.Insert(id, "blob"))
+	}
+
+	var pack bytes.Buffer
+	checkFatal(t, builder.Write(&pack))
+
+	objectsDir := t.TempDir()
+	packDir := filepath.Join(objectsDir, "pack")
+	checkFatal(t, os.MkdirAll(packDir, 0o755))
+
+	idx, err := NewIndexerForOidType(packDir, nil, ObjectIdSHA256, nil)
+	checkFatal(t, err)
+	defer idx.Free()
+	_, err = idx.Write(pack.Bytes())
+	checkFatal(t, err)
+	packID, err := idx.Commit()
+	checkFatal(t, err)
+
+	idxPath := filepath.Join(packDir, "pack-"+packID.String()+".idx")
+
+	for _, tc := range []struct {
+		name        string
+		makeBackend func() (*OdbBackend, error)
+	}{
+		{
+			name: "one-pack",
+			makeBackend: func() (*OdbBackend, error) {
+				return NewOdbBackendOnePackWithOidType(idxPath, ObjectIdSHA256)
+			},
+		},
+		{
+			name: "pack-dir",
+			makeBackend: func() (*OdbBackend, error) {
+				return NewOdbBackendPackWithOidType(objectsDir, ObjectIdSHA256)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			packed, err := NewOdbWithOidType(ObjectIdSHA256)
+			checkFatal(t, err)
+			defer packed.Free()
+
+			backend, err := tc.makeBackend()
+			checkFatal(t, err)
+			if err := packed.AddBackend(backend, 1); err != nil {
+				backend.Free()
+				t.Fatal(err)
+			}
+
+			seen := map[string]bool{}
+			checkFatal(t, packed.ForEach(func(id *Oid) error {
+				if id.Type() != ObjectIdSHA256 {
+					t.Errorf("enumerated OID type = %v, want SHA256", id.Type())
+				}
+				seen[id.String()] = true
+				return nil
+			}))
+			if len(seen) != len(expected) {
+				t.Fatalf("enumerated %d objects, want %d", len(seen), len(expected))
+			}
+
+			for hexID, payload := range expected {
+				if !seen[hexID] {
+					t.Fatalf("missing expected object %s from ForEach output", hexID)
+				}
+				id, err := NewOid(hexID)
+				checkFatal(t, err)
+				if !packed.Exists(id) {
+					t.Fatalf("Exists(%s) = false, want true", hexID)
+				}
+				size, kind, err := packed.ReadHeader(id)
+				checkFatal(t, err)
+				if size != uint64(len(payload)) || kind != ObjectBlob {
+					t.Fatalf("ReadHeader(%s) = (%d, %v), want (%d, Blob)", hexID, size, kind, len(payload))
+				}
+				obj, err := packed.Read(id)
+				checkFatal(t, err)
+				if string(obj.Data()) != payload {
+					obj.Free()
+					t.Fatalf("Read(%s) = %q, want %q", hexID, obj.Data(), payload)
+				}
+				obj.Free()
+			}
+		})
+	}
+}
