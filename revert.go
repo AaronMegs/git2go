@@ -35,7 +35,7 @@ func revertOptionsFromC(copts *C.git_revert_options) RevertOptions {
 }
 
 func freeRevertOptions(copts *C.git_revert_options) {
-	if copts != nil {
+	if copts == nil {
 		return
 	}
 	freeMergeOptions(&copts.merge_opts)

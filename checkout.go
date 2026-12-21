@@ -77,12 +77,15 @@ func checkoutOptionsFromC(c *C.git_checkout_options) CheckoutOptions {
 		NotifyFlags:    CheckoutNotifyType(c.notify_flags),
 	}
 	if c.payload != nil {
-		data := pointerHandles.Get(c.payload).(*checkoutCallbackData)
-		if c.notify_cb != nil {
-			opts.NotifyCallback = data.options.NotifyCallback
-		}
-		if c.progress_cb != nil {
-			opts.ProgressCallback = data.options.ProgressCallback
+		if raw, ok := pointerHandles.GetOk(c.payload); ok {
+			if data, ok := raw.(*checkoutCallbackData); ok && data != nil && data.options != nil {
+				if c.notify_cb != nil {
+					opts.NotifyCallback = data.options.NotifyCallback
+				}
+				if c.progress_cb != nil {
+					opts.ProgressCallback = data.options.ProgressCallback
+				}
+			}
 		}
 	}
 	if c.target_directory != nil {

@@ -74,3 +74,39 @@ func TestRevertCommit(t *testing.T) {
 			expectedRevertedReadmeContents, actualReadmeContents)
 	}
 }
+
+func TestRevertFreesCheckoutOptionsPayload(t *testing.T) {
+	t.Parallel()
+
+	repo := createTestRepo(t)
+	defer cleanupTestRepo(t, repo)
+
+	seedTestRepo(t, repo)
+	commitID, _ := updateReadme(t, repo, content)
+
+	commit, err := repo.LookupCommit(commitID)
+	checkFatal(t, err)
+	defer commit.Free()
+
+	revertOptions, err := DefaultRevertOptions()
+	checkFatal(t, err)
+
+	var progressCalled bool
+	revertOptions.CheckoutOptions.ProgressCallback = func(path string, completed, total uint) {
+		progressCalled = true
+	}
+
+	err = repo.Revert(commit, &revertOptions)
+	checkFatal(t, err)
+	if !progressCalled {
+		t.Fatal("expected revert checkout progress callback to be invoked")
+	}
+
+	pointerHandles.RLock()
+	defer pointerHandles.RUnlock()
+	for _, raw := range pointerHandles.handles {
+		if data, ok := raw.(*checkoutCallbackData); ok && data.options == &revertOptions.CheckoutOptions {
+			t.Fatal("expected freeRevertOptions to untrack checkout options payload handle")
+		}
+	}
+}
