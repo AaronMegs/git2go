@@ -124,4 +124,9 @@ func TestCreateCommitFromStageSignatureValidation(t *testing.T) {
 	if commit.Committer().Name != "Bob" || commit.Committer().Email != "bob@example.com" {
 		t.Fatalf("unexpected committer: %+v", commit.Committer())
 	}
+
+	var nilRepo *Repository
+	if _, err := nilRepo.CreateCommitFromStage("nil repo", nil); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("expected ErrorClassInvalid for nil repository, got %v", err)
+	}
 }

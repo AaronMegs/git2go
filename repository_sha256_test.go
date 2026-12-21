@@ -570,3 +570,147 @@ func TestSHA256SinglePackMultipleObjectsForEach(t *testing.T) {
 		})
 	}
 }
+
+// TestSHA256WriteMultiPackIndex verifies libgit2 v2.0.0 SHA-256 multi-pack-index
+// writing and reading across multiple SHA-256 packfiles.
+func TestSHA256WriteMultiPackIndex(t *testing.T) {
+	repo := createTestRepoSHA256(t)
+	defer cleanupTestRepo(t, repo)
+
+	odb, err := repo.Odb()
+	checkFatal(t, err)
+	defer odb.Free()
+
+	objectsDir := filepath.Join(repo.Path(), "objects")
+	packDir := filepath.Join(objectsDir, "pack")
+	checkFatal(t, os.MkdirAll(packDir, 0o755))
+
+	expected := map[string]string{}
+	batches := [][]string{
+		{"sha256 midx pack1 obj1\n", "sha256 midx pack1 obj2\n"},
+		{"sha256 midx pack2 obj1\n", "sha256 midx pack2 obj2\n"},
+	}
+
+	for _, batch := range batches {
+		builder, err := repo.NewPackbuilder()
+		checkFatal(t, err)
+
+		for _, payload := range batch {
+			id, err := odb.Write([]byte(payload), ObjectBlob)
+			checkFatal(t, err)
+			expected[id.String()] = payload
+			checkFatal(t, builder.Insert(id, "blob"))
+		}
+
+		var pack bytes.Buffer
+		checkFatal(t, builder.Write(&pack))
+		builder.Free()
+
+		idx, err := NewIndexerForOidType(packDir, nil, ObjectIdSHA256, nil)
+		checkFatal(t, err)
+		_, err = idx.Write(pack.Bytes())
+		checkFatal(t, err)
+		_, err = idx.Commit()
+		checkFatal(t, err)
+		idx.Free()
+	}
+
+	checkFatal(t, odb.Refresh())
+	checkFatal(t, odb.WriteMultiPackIndex())
+
+	midxPath := filepath.Join(packDir, "multi-pack-index")
+	stat, err := os.Stat(midxPath)
+	checkFatal(t, err)
+	if stat.Size() == 0 {
+		t.Fatalf("expected non-empty multi-pack-index at %s", midxPath)
+	}
+
+	// Open a pack-only SHA-256 ODB backed by objectsDir so reads must come from
+	// the packfiles + multi-pack-index rather than loose objects.
+	reopened, err := NewOdbWithOidType(ObjectIdSHA256)
+	checkFatal(t, err)
+	defer reopened.Free()
+
+	backend, err := NewOdbBackendPackWithOidType(objectsDir, ObjectIdSHA256)
+	checkFatal(t, err)
+	if err := reopened.AddBackend(backend, 1); err != nil {
+		backend.Free()
+		t.Fatal(err)
+	}
+
+	for hexID, payload := range expected {
+		id, err := NewOid(hexID)
+		checkFatal(t, err)
+		if !reopened.Exists(id) {
+			t.Fatalf("reopened.Exists(%s) = false, want true", hexID)
+		}
+		obj, err := reopened.Read(id)
+		checkFatal(t, err)
+		if string(obj.Data()) != payload {
+			obj.Free()
+			t.Fatalf("reopened.Read(%s) = %q, want %q", hexID, obj.Data(), payload)
+		}
+		obj.Free()
+	}
+}
+
+// TestSHA256OdbRejectsWrongOidTypeAndNilGuards verifies libgit2 v2.0.0 rejects
+// cross-type OIDs on ODB lookups and that git2go guards nil/freed Odb inputs.
+func TestSHA256OdbRejectsWrongOidTypeAndNilGuards(t *testing.T) {
+	repo := createTestRepoSHA256(t)
+	defer cleanupTestRepo(t, repo)
+
+	odb, err := repo.Odb()
+	checkFatal(t, err)
+
+	sha1ID, err := odb.HashWithType([]byte("cross-type-check"), ObjectBlob, ObjectIdSHA1)
+	checkFatal(t, err)
+
+	if odb.Exists(sha1ID) {
+		t.Fatal("SHA256 ODB reported Exists=true for a SHA1 OID")
+	}
+	if _, _, err := odb.ReadHeader(sha1ID); err == nil {
+		t.Fatal("SHA256 ODB ReadHeader(sha1ID) unexpectedly succeeded")
+	}
+	if _, err := odb.Read(sha1ID); err == nil {
+		t.Fatal("SHA256 ODB Read(sha1ID) unexpectedly succeeded")
+	}
+
+	// Nil OID / nil callback guards.
+	if odb.Exists(nil) {
+		t.Fatal("Odb.Exists(nil) = true, want false")
+	}
+	if _, _, err := odb.ReadHeader(nil); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("Odb.ReadHeader(nil) err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := odb.Read(nil); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("Odb.Read(nil) err = %v, want ErrorClassInvalid", err)
+	}
+	if err := odb.ForEach(nil); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("Odb.ForEach(nil) err = %v, want ErrorClassInvalid", err)
+	}
+
+	// Freed ODB guards.
+	odb.Free()
+	if odb.Exists(sha1ID) {
+		t.Fatal("freed Odb.Exists returned true")
+	}
+	if _, _, err := odb.ReadHeader(sha1ID); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.ReadHeader err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := odb.Read(sha1ID); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.Read err = %v, want ErrorClassInvalid", err)
+	}
+	if _, err := odb.Write([]byte("x"), ObjectBlob); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.Write err = %v, want ErrorClassInvalid", err)
+	}
+	if err := odb.Refresh(); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.Refresh err = %v, want ErrorClassInvalid", err)
+	}
+	if err := odb.WriteMultiPackIndex(); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.WriteMultiPackIndex err = %v, want ErrorClassInvalid", err)
+	}
+	if err := odb.ForEach(func(*Oid) error { return nil }); !IsErrorClass(err, ErrorClassInvalid) {
+		t.Fatalf("freed Odb.ForEach err = %v, want ErrorClassInvalid", err)
+	}
+}

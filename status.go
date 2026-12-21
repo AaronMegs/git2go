@@ -86,7 +86,7 @@ func (statusList *StatusList) Free() {
 }
 
 func (statusList *StatusList) ByIndex(index int) (StatusEntry, error) {
-	if statusList.ptr == nil {
+	if statusList == nil || statusList.ptr == nil {
 		return StatusEntry{}, ErrInvalid
 	}
 	ptr := C.git_status_byindex(statusList.ptr, C.size_t(index))
@@ -100,7 +100,7 @@ func (statusList *StatusList) ByIndex(index int) (StatusEntry, error) {
 }
 
 func (statusList *StatusList) EntryCount() (int, error) {
-	if statusList.ptr == nil {
+	if statusList == nil || statusList.ptr == nil {
 		return -1, ErrInvalid
 	}
 	ret := int(C.git_status_entrycount(statusList.ptr))
@@ -147,6 +147,18 @@ type StatusOptions struct {
 }
 
 func (v *Repository) StatusList(opts *StatusOptions) (*StatusList, error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "repository is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+	if opts != nil {
+		if opts.UpdateIndex < IndexUpdateDefault || opts.UpdateIndex > IndexUpdateRequired {
+			return nil, &GitError{Message: "invalid update_index option", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+		}
+		if opts.Flags&StatusOptUpdateIndex != 0 && opts.UpdateIndex != IndexUpdateDefault {
+			return nil, &GitError{Message: "StatusOptUpdateIndex may not be combined with UpdateIndex", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+		}
+	}
+
 	var ptr *C.git_status
 	var copts C.git_status_options
 
@@ -218,6 +230,9 @@ func (v *Repository) StatusList(opts *StatusOptions) (*StatusList, error) {
 }
 
 func (v *Repository) StatusFile(path string) (Status, error) {
+	if v == nil || v.ptr == nil {
+		return 0, &GitError{Message: "repository is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	var statusFlags C.uint
 	cPath := C.CString(path)
 	defer C.free(unsafe.Pointer(cPath))

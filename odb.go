@@ -241,6 +241,13 @@ func newOdbBackendLooseWithOidType(objectsDir string, compressionLevel int, doFs
 }
 
 func (v *Odb) ReadHeader(oid *Oid) (uint64, ObjectType, error) {
+	if v == nil || v.ptr == nil {
+		return 0, ObjectInvalid, &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+	if oid == nil {
+		return 0, ObjectInvalid, &GitError{Message: "oid is nil", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -249,6 +256,7 @@ func (v *Odb) ReadHeader(oid *Oid) (uint64, ObjectType, error) {
 
 	ret := C.git_odb_read_header(&sz, &cotype, v.ptr, oid.toC())
 	runtime.KeepAlive(v)
+	runtime.KeepAlive(oid)
 	if ret < 0 {
 		return 0, ObjectInvalid, MakeGitError(ret)
 	}
@@ -257,6 +265,9 @@ func (v *Odb) ReadHeader(oid *Oid) (uint64, ObjectType, error) {
 }
 
 func (v *Odb) Exists(oid *Oid) bool {
+	if v == nil || v.ptr == nil || oid == nil {
+		return false
+	}
 	ret := C.git_odb_exists(v.ptr, oid.toC())
 	runtime.KeepAlive(v)
 	runtime.KeepAlive(oid)
@@ -264,6 +275,9 @@ func (v *Odb) Exists(oid *Oid) bool {
 }
 
 func (v *Odb) Write(data []byte, otype ObjectType) (oid *Oid, err error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	oid = new(Oid)
 
 	runtime.LockOSThread()
@@ -278,6 +292,7 @@ func (v *Odb) Write(data []byte, otype ObjectType) (oid *Oid, err error) {
 	}
 
 	ret := C.git_odb_write(oid.outC(), v.ptr, unsafe.Pointer(&data[0]), size, C.git_object_t(otype))
+	runtime.KeepAlive(data)
 	runtime.KeepAlive(v)
 	if ret < 0 {
 		return nil, MakeGitError(ret)
@@ -287,6 +302,12 @@ func (v *Odb) Write(data []byte, otype ObjectType) (oid *Oid, err error) {
 }
 
 func (v *Odb) Read(oid *Oid) (obj *OdbObject, err error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+	if oid == nil {
+		return nil, &GitError{Message: "oid is nil", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	obj = new(OdbObject)
 
 	runtime.LockOSThread()
@@ -304,6 +325,9 @@ func (v *Odb) Read(oid *Oid) (obj *OdbObject, err error) {
 }
 
 func (odb *Odb) Refresh() error {
+	if odb == nil || odb.ptr == nil {
+		return &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -316,7 +340,13 @@ func (odb *Odb) Refresh() error {
 	return nil
 }
 
+// WriteMultiPackIndex writes a multi-pack-index file from all the `.pack` files
+// in the ODB. Since libgit2 v2.0.0, both SHA1 and SHA256 object databases are
+// supported.
 func (odb *Odb) WriteMultiPackIndex() error {
+	if odb == nil || odb.ptr == nil {
+		return &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -352,7 +382,17 @@ func odbForEachCallback(id *C.git_oid, handle unsafe.Pointer) (ret C.int) {
 	return C.int(ErrorCodeOK)
 }
 
+// ForEach enumerates all objects available in the object database, invoking
+// callback for each object id until all backends are exhausted or callback
+// returns a non-nil error.
 func (v *Odb) ForEach(callback OdbForEachCallback) error {
+	if v == nil || v.ptr == nil {
+		return &GitError{Message: "odb is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+	if callback == nil {
+		return &GitError{Message: "odb foreach callback is nil", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+
 	var err error
 	data := odbForEachCallbackData{
 		callback:    callback,

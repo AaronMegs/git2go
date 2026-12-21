@@ -248,6 +248,9 @@ type CommitCreateOptions struct {
 // This is a near analog to `git commit -m message`.
 // By default, empty commits are not allowed.
 func (v *Repository) CreateCommitFromStage(message string, opts *CommitCreateOptions) (*Oid, error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "repository is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	oid := new(Oid)
 
 	var authorSig *C.git_signature

@@ -300,4 +300,53 @@ func TestStatusAndDiffUpdateIndexModes(t *testing.T) {
 	}); err == nil {
 		t.Fatal("expected error combining StatusOptNoRefresh and IndexUpdateRequired")
 	}
+
+	// Legacy StatusOptUpdateIndex combined with any explicit UpdateIndex mode
+	// must fail instead of silently overriding UpdateIndex.
+	for _, mode := range []IndexUpdateMode{IndexUpdateNone, IndexUpdateBestEffort, IndexUpdateRequired} {
+		if _, err := repo.StatusList(&StatusOptions{
+			Show:        StatusShowIndexAndWorkdir,
+			Flags:       StatusOptUpdateIndex,
+			UpdateIndex: mode,
+		}); err == nil {
+			t.Fatalf("expected error combining StatusOptUpdateIndex with UpdateIndex=%v", mode)
+		} else if !IsErrorClass(err, ErrorClassInvalid) {
+			t.Fatalf("expected ErrorClassInvalid for UpdateIndex=%v, got %v", mode, err)
+		}
+	}
+
+	// Out-of-range IndexUpdateMode must fail cleanly without tripping libgit2 assertions.
+	for _, badMode := range []IndexUpdateMode{-1, 99} {
+		if _, err := repo.StatusList(&StatusOptions{
+			Show:        StatusShowIndexAndWorkdir,
+			UpdateIndex: badMode,
+		}); err == nil {
+			t.Fatalf("StatusList(UpdateIndex=%d) unexpectedly succeeded", badMode)
+		} else if !IsErrorClass(err, ErrorClassInvalid) {
+			t.Fatalf("StatusList(UpdateIndex=%d) expected ErrorClassInvalid, got %v", badMode, err)
+		}
+
+		badDiffOpts, err := DefaultDiffOptions()
+		checkFatal(t, err)
+		badDiffOpts.UpdateIndex = badMode
+		if _, err := repo.DiffIndexToWorkdir(nil, &badDiffOpts); err == nil {
+			t.Fatalf("DiffIndexToWorkdir(UpdateIndex=%d) unexpectedly succeeded", badMode)
+		}
+	}
+
+	// Nil receiver guards must return errors rather than panic.
+	var nilList *StatusList
+	if _, err := nilList.EntryCount(); err == nil {
+		t.Fatal("expected error from (*StatusList)(nil).EntryCount()")
+	}
+	if _, err := nilList.ByIndex(0); err == nil {
+		t.Fatal("expected error from (*StatusList)(nil).ByIndex(0)")
+	}
+	var nilRepo *Repository
+	if _, err := nilRepo.StatusList(nil); err == nil {
+		t.Fatal("expected error from (*Repository)(nil).StatusList(nil)")
+	}
+	if _, err := nilRepo.StatusFile("README"); err == nil {
+		t.Fatal("expected error from (*Repository)(nil).StatusFile")
+	}
 }
