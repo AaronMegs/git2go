@@ -8,8 +8,11 @@ package git
 #cgo CFLAGS: -DLIBGIT2_DYNAMIC
 #include <git2.h>
 
-#if LIBGIT2_VER_MAJOR != 1 || LIBGIT2_VER_MINOR < 5 || LIBGIT2_VER_MINOR > 5
-# error "Invalid libgit2 version; this git2go supports libgit2 between v1.5.0 and v1.5.0"
-#endif
+// The compile-time version and ABI capability checks are centralized here.
+#include "git2go_version_check.h"
 */
 import "C"
+
+// Force cgo to type-check Build_*.go (and therefore git2go_version_check.h)
+// before lower-case files so libgit2 v2.0.0-rc.1 triggers the guard diagnostic.
+var _ C.git2go_requires_libgit2_v2_0_0_final_not_rc1

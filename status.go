@@ -20,11 +20,11 @@ const (
 	StatusIndexDeleted    Status = C.GIT_STATUS_INDEX_DELETED
 	StatusIndexRenamed    Status = C.GIT_STATUS_INDEX_RENAMED
 	StatusIndexTypeChange Status = C.GIT_STATUS_INDEX_TYPECHANGE
-	StatusWtNew           Status = C.GIT_STATUS_WT_NEW
-	StatusWtModified      Status = C.GIT_STATUS_WT_MODIFIED
-	StatusWtDeleted       Status = C.GIT_STATUS_WT_DELETED
-	StatusWtTypeChange    Status = C.GIT_STATUS_WT_TYPECHANGE
-	StatusWtRenamed       Status = C.GIT_STATUS_WT_RENAMED
+	StatusWtNew           Status = C.GIT_STATUS_WORKDIR_NEW
+	StatusWtModified      Status = C.GIT_STATUS_WORKDIR_MODIFIED
+	StatusWtDeleted       Status = C.GIT_STATUS_WORKDIR_DELETED
+	StatusWtTypeChange    Status = C.GIT_STATUS_WORKDIR_TYPECHANGE
+	StatusWtRenamed       Status = C.GIT_STATUS_WORKDIR_RENAMED
 	StatusIgnored         Status = C.GIT_STATUS_IGNORED
 	StatusConflicted      Status = C.GIT_STATUS_CONFLICTED
 )
@@ -56,11 +56,11 @@ func statusEntryFromC(statusEntry *C.git_status_entry) StatusEntry {
 
 type StatusList struct {
 	doNotCompare
-	ptr *C.git_status_list
+	ptr *C.git_status
 	r   *Repository
 }
 
-func newStatusListFromC(ptr *C.git_status_list, r *Repository) *StatusList {
+func newStatusListFromC(ptr *C.git_status, r *Repository) *StatusList {
 	if ptr == nil {
 		return nil
 	}
@@ -75,16 +75,18 @@ func newStatusListFromC(ptr *C.git_status_list, r *Repository) *StatusList {
 }
 
 func (statusList *StatusList) Free() {
-	if statusList.ptr == nil {
+	if statusList == nil || statusList.ptr == nil {
 		return
 	}
-	runtime.SetFinalizer(statusList, nil)
-	C.git_status_list_free(statusList.ptr)
+	ptr := statusList.ptr
 	statusList.ptr = nil
+	runtime.SetFinalizer(statusList, nil)
+	C.git_status_free(ptr)
+	runtime.KeepAlive(statusList.r)
 }
 
 func (statusList *StatusList) ByIndex(index int) (StatusEntry, error) {
-	if statusList.ptr == nil {
+	if statusList == nil || statusList.ptr == nil {
 		return StatusEntry{}, ErrInvalid
 	}
 	ptr := C.git_status_byindex(statusList.ptr, C.size_t(index))
@@ -98,10 +100,10 @@ func (statusList *StatusList) ByIndex(index int) (StatusEntry, error) {
 }
 
 func (statusList *StatusList) EntryCount() (int, error) {
-	if statusList.ptr == nil {
+	if statusList == nil || statusList.ptr == nil {
 		return -1, ErrInvalid
 	}
-	ret := int(C.git_status_list_entrycount(statusList.ptr))
+	ret := int(C.git_status_entrycount(statusList.ptr))
 	runtime.KeepAlive(statusList)
 
 	return ret, nil
@@ -110,20 +112,23 @@ func (statusList *StatusList) EntryCount() (int, error) {
 type StatusOpt int
 
 const (
-	StatusOptIncludeUntracked      StatusOpt = C.GIT_STATUS_OPT_INCLUDE_UNTRACKED
-	StatusOptIncludeIgnored        StatusOpt = C.GIT_STATUS_OPT_INCLUDE_IGNORED
-	StatusOptIncludeUnmodified     StatusOpt = C.GIT_STATUS_OPT_INCLUDE_UNMODIFIED
-	StatusOptExcludeSubmodules     StatusOpt = C.GIT_STATUS_OPT_EXCLUDE_SUBMODULES
-	StatusOptRecurseUntrackedDirs  StatusOpt = C.GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS
-	StatusOptDisablePathspecMatch  StatusOpt = C.GIT_STATUS_OPT_DISABLE_PATHSPEC_MATCH
-	StatusOptRecurseIgnoredDirs    StatusOpt = C.GIT_STATUS_OPT_RECURSE_IGNORED_DIRS
-	StatusOptRenamesHeadToIndex    StatusOpt = C.GIT_STATUS_OPT_RENAMES_HEAD_TO_INDEX
-	StatusOptRenamesIndexToWorkdir StatusOpt = C.GIT_STATUS_OPT_RENAMES_INDEX_TO_WORKDIR
-	StatusOptSortCaseSensitively   StatusOpt = C.GIT_STATUS_OPT_SORT_CASE_SENSITIVELY
-	StatusOptSortCaseInsensitively StatusOpt = C.GIT_STATUS_OPT_SORT_CASE_INSENSITIVELY
-	StatusOptRenamesFromRewrites   StatusOpt = C.GIT_STATUS_OPT_RENAMES_FROM_REWRITES
-	StatusOptNoRefresh             StatusOpt = C.GIT_STATUS_OPT_NO_REFRESH
-	StatusOptUpdateIndex           StatusOpt = C.GIT_STATUS_OPT_UPDATE_INDEX
+	StatusOptIncludeUntracked      StatusOpt = C.GIT_STATUS_INCLUDE_UNTRACKED
+	StatusOptIncludeIgnored        StatusOpt = C.GIT_STATUS_INCLUDE_IGNORED
+	StatusOptIncludeUnmodified     StatusOpt = C.GIT_STATUS_INCLUDE_UNMODIFIED
+	StatusOptExcludeSubmodules     StatusOpt = C.GIT_STATUS_EXCLUDE_SUBMODULES
+	StatusOptRecurseUntrackedDirs  StatusOpt = C.GIT_STATUS_RECURSE_UNTRACKED_DIRS
+	StatusOptDisablePathspecMatch  StatusOpt = C.GIT_STATUS_DISABLE_PATHSPEC_MATCH
+	StatusOptRecurseIgnoredDirs    StatusOpt = C.GIT_STATUS_RECURSE_IGNORED_DIRS
+	StatusOptRenamesHeadToIndex    StatusOpt = C.GIT_STATUS_RENAMES_HEAD_TO_INDEX
+	StatusOptRenamesIndexToWorkdir StatusOpt = C.GIT_STATUS_RENAMES_INDEX_TO_WORKDIR
+	StatusOptSortCaseSensitively   StatusOpt = C.GIT_STATUS_SORT_CASE_SENSITIVELY
+	StatusOptSortCaseInsensitively StatusOpt = C.GIT_STATUS_SORT_CASE_INSENSITIVELY
+	StatusOptRenamesFromRewrites   StatusOpt = C.GIT_STATUS_RENAMES_FROM_REWRITES
+	StatusOptNoRefresh             StatusOpt = C.GIT_STATUS_NO_RELOAD_INDEX
+	// StatusOptUpdateIndex maps to git_status_options.update_index =
+	// GIT_INDEX_UPDATE_REQUIRED in Repository.StatusList. Bit 13 is reserved
+	// in upstream git_status_option_t for backward compatibility.
+	StatusOptUpdateIndex StatusOpt = 1 << 13
 )
 
 type StatusShow int
@@ -135,14 +140,34 @@ const (
 )
 
 type StatusOptions struct {
-	Show     StatusShow
-	Flags    StatusOpt
-	Pathspec []string
+	Show        StatusShow
+	Flags       StatusOpt
+	Pathspec    []string
+	UpdateIndex IndexUpdateMode
 }
 
 func (v *Repository) StatusList(opts *StatusOptions) (*StatusList, error) {
-	var ptr *C.git_status_list
-	var copts *C.git_status_options
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "repository is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+	if opts != nil {
+		if err := validateIndexUpdateMode(opts.UpdateIndex); err != nil {
+			return nil, err
+		}
+		if opts.Flags&StatusOptUpdateIndex != 0 && opts.UpdateIndex != IndexUpdateDefault {
+			return nil, &GitError{Message: "StatusOptUpdateIndex may not be combined with UpdateIndex", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+		}
+	}
+
+	var ptr *C.git_status
+	var copts C.git_status_options
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	if ret := C.git_status_options_init(&copts, C.GIT_STATUS_OPTIONS_VERSION); ret < 0 {
+		return nil, MakeGitError(ret)
+	}
 
 	if opts != nil {
 		cpathspec := C.git_strarray{}
@@ -152,24 +177,51 @@ func (v *Repository) StatusList(opts *StatusOptions) (*StatusList, error) {
 			defer freeStrarray(&cpathspec)
 		}
 
-		copts = &C.git_status_options{
-			version:  C.GIT_STATUS_OPTIONS_VERSION,
-			show:     C.git_status_show_t(opts.Show),
-			flags:    C.uint(opts.Flags),
-			pathspec: cpathspec,
+		copts.show = C.git_status_show_t(opts.Show)
+		copts.pathspec = cpathspec
+		copts.update_index = C.git_index_update_t(opts.UpdateIndex)
+
+		flags := opts.Flags
+
+		// Translate legacy flag bits moved to dedicated git_status_options
+		// fields in git_status_workdir so callers using StatusOpt* keep
+		// working under GIT_DEPRECATE_HARD.
+		if flags&StatusOptUpdateIndex != 0 {
+			copts.update_index = C.GIT_INDEX_UPDATE_REQUIRED
+			flags &^= StatusOptUpdateIndex
+		}
+
+		var renames C.git_status_renames_t
+		if flags&StatusOptRenamesHeadToIndex != 0 {
+			renames |= C.GIT_STATUS_RENAMES_HEAD_TO_INDEX
+			flags &^= StatusOptRenamesHeadToIndex
+		}
+		if flags&StatusOptRenamesIndexToWorkdir != 0 {
+			renames |= C.GIT_STATUS_RENAMES_INDEX_TO_WORKDIR
+			flags &^= StatusOptRenamesIndexToWorkdir
+		}
+		if renames == 0 {
+			renames = C.GIT_STATUS_RENAMES_NONE
+		}
+		copts.renames = renames
+
+		// Preserve historical StatusList behavior: untracked files are only
+		// included when StatusOptIncludeUntracked is explicitly requested.
+		if flags&StatusOptIncludeUntracked == 0 {
+			flags &^= StatusOptRecurseUntrackedDirs
+			copts.flags = C.uint(flags) | C.GIT_STATUS_EXCLUDE_UNTRACKED
+		} else {
+			copts.flags = C.uint(flags)
 		}
 	} else {
-		copts = &C.git_status_options{}
-		ret := C.git_status_options_init(copts, C.GIT_STATUS_OPTIONS_VERSION)
-		if ret < 0 {
-			return nil, MakeGitError(ret)
-		}
+		// Preserve historical StatusList(nil) behavior (passed zeroed
+		// GIT_STATUS_OPTIONS_INIT to git_status_list_new).
+		copts.flags = C.GIT_STATUS_EXCLUDE_UNTRACKED
+		copts.renames = C.GIT_STATUS_RENAMES_NONE
 	}
 
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
-	ret := C.git_status_list_new(&ptr, v.ptr, copts)
+	ret := C.git_status_workdir(&ptr, v.ptr, &copts)
+	runtime.KeepAlive(v)
 	if ret < 0 {
 		return nil, MakeGitError(ret)
 	}
@@ -178,6 +230,9 @@ func (v *Repository) StatusList(opts *StatusOptions) (*StatusList, error) {
 }
 
 func (v *Repository) StatusFile(path string) (Status, error) {
+	if v == nil || v.ptr == nil {
+		return 0, &GitError{Message: "repository is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
 	var statusFlags C.uint
 	cPath := C.CString(path)
 	defer C.free(unsafe.Pointer(cPath))

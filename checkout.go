@@ -3,7 +3,7 @@ package git
 /*
 #include <git2.h>
 
-extern void _go_git_populate_checkout_callbacks(git_checkout_options *opts);
+extern void _go_git_populate_checkout_callbacks(git_checkout_options *opts, int notify_cb, int progress_cb);
 */
 import "C"
 import (
@@ -24,8 +24,8 @@ const (
 	CheckoutNotifyIgnored   CheckoutNotifyType = C.GIT_CHECKOUT_NOTIFY_IGNORED
 	CheckoutNotifyAll       CheckoutNotifyType = C.GIT_CHECKOUT_NOTIFY_ALL
 
-	CheckoutNone                      CheckoutStrategy = C.GIT_CHECKOUT_NONE                         // Dry run, no actual updates
-	CheckoutSafe                      CheckoutStrategy = C.GIT_CHECKOUT_SAFE                         // Allow safe updates that cannot overwrite uncommitted data
+	CheckoutNone                      CheckoutStrategy = C.GIT_CHECKOUT_NONE                         // Do not do a checkout and do not fire callbacks
+	CheckoutSafe                      CheckoutStrategy = C.GIT_CHECKOUT_SAFE                         // Allow safe updates that cannot overwrite uncommitted data (default)
 	CheckoutForce                     CheckoutStrategy = C.GIT_CHECKOUT_FORCE                        // Allow all updates to force working directory to look like index
 	CheckoutRecreateMissing           CheckoutStrategy = C.GIT_CHECKOUT_RECREATE_MISSING             // Allow checkout to recreate missing files
 	CheckoutAllowConflicts            CheckoutStrategy = C.GIT_CHECKOUT_ALLOW_CONFLICTS              // Allow checkout to make safe updates even if conflicts are found
@@ -44,11 +44,18 @@ const (
 	CheckoutConflictStyleDiff3        CheckoutStrategy = C.GIT_CHECKOUT_CONFLICT_STYLE_DIFF3         // Include common ancestor data in diff3 format files for conflicts
 	CheckoutDontRemoveExisting        CheckoutStrategy = C.GIT_CHECKOUT_DONT_REMOVE_EXISTING         // Don't overwrite existing files or folders
 	CheckoutDontWriteIndex            CheckoutStrategy = C.GIT_CHECKOUT_DONT_WRITE_INDEX             // Normally checkout writes the index upon completion; this prevents that
+	CheckoutDryRun                    CheckoutStrategy = C.GIT_CHECKOUT_DRY_RUN                      // Dry run: check for conflicts but don't make changes
+	CheckoutConflictStyleZdiff3       CheckoutStrategy = C.GIT_CHECKOUT_CONFLICT_STYLE_ZDIFF3        // Include common ancestor data in zdiff3 format for conflicts
 	CheckoutUpdateSubmodules          CheckoutStrategy = C.GIT_CHECKOUT_UPDATE_SUBMODULES            // Recursively checkout submodules with same options (NOT IMPLEMENTED)
 	CheckoutUpdateSubmodulesIfChanged CheckoutStrategy = C.GIT_CHECKOUT_UPDATE_SUBMODULES_IF_CHANGED // Recursively checkout submodules if HEAD moved in super repo (NOT IMPLEMENTED)
 )
 
 type CheckoutNotifyCallback func(why CheckoutNotifyType, path string, baseline, target, workdir DiffFile) error
+
+// CheckoutProgressCallback reports checkout progress. Since libgit2 v2.0.0,
+// libgit2 may invoke this callback during planning with an empty path ("")
+// and completed=0, total=0 before files are written; callers should not count
+// checked-out files solely by counting callback invocations.
 type CheckoutProgressCallback func(path string, completed, total uint)
 
 type CheckoutOptions struct {
@@ -74,11 +81,17 @@ func checkoutOptionsFromC(c *C.git_checkout_options) CheckoutOptions {
 		FileOpenFlags:  int(c.file_open_flags),
 		NotifyFlags:    CheckoutNotifyType(c.notify_flags),
 	}
-	if c.notify_payload != nil {
-		opts.NotifyCallback = pointerHandles.Get(c.notify_payload).(*checkoutCallbackData).options.NotifyCallback
-	}
-	if c.progress_payload != nil {
-		opts.ProgressCallback = pointerHandles.Get(c.progress_payload).(*checkoutCallbackData).options.ProgressCallback
+	if c.payload != nil {
+		if raw, ok := pointerHandles.GetOk(c.payload); ok {
+			if data, ok := raw.(*checkoutCallbackData); ok && data != nil && data.options != nil {
+				if c.notify_cb != nil {
+					opts.NotifyCallback = data.options.NotifyCallback
+				}
+				if c.progress_cb != nil {
+					opts.ProgressCallback = data.options.ProgressCallback
+				}
+			}
+		}
 	}
 	if c.target_directory != nil {
 		opts.TargetDirectory = C.GoString(c.target_directory)
@@ -96,7 +109,8 @@ func checkoutNotifyCallback(
 	why C.git_checkout_notify_t,
 	cpath *C.char,
 	cbaseline, ctarget, cworkdir, handle unsafe.Pointer,
-) C.int {
+) (ret C.int) {
+	defer recoverCallbackCode(&ret)
 	if handle == nil {
 		return C.int(ErrorCodeOK)
 	}
@@ -128,12 +142,17 @@ func checkoutProgressCallback(
 	path *C.char,
 	completed_steps, total_steps C.size_t,
 	handle unsafe.Pointer,
-) {
+) (ret C.int) {
+	defer recoverCallbackCode(&ret)
+	if handle == nil {
+		return C.int(ErrorCodeOK)
+	}
 	data := pointerHandles.Get(handle).(*checkoutCallbackData)
 	if data.options.ProgressCallback == nil {
-		return
+		return C.int(ErrorCodeOK)
 	}
 	data.options.ProgressCallback(C.GoString(path), uint(completed_steps), uint(total_steps))
+	return C.int(ErrorCodeOK)
 }
 
 // populateCheckoutOptions populates the provided C-struct with the contents of
@@ -151,18 +170,12 @@ func populateCheckoutOptions(copts *C.git_checkout_options, opts *CheckoutOption
 	copts.file_mode = C.uint(opts.FileMode.Perm())
 	copts.notify_flags = C.uint(opts.NotifyFlags)
 	if opts.NotifyCallback != nil || opts.ProgressCallback != nil {
-		C._go_git_populate_checkout_callbacks(copts)
+		C._go_git_populate_checkout_callbacks(copts, cbool(opts.NotifyCallback != nil), cbool(opts.ProgressCallback != nil))
 		data := &checkoutCallbackData{
 			options:     opts,
 			errorTarget: errorTarget,
 		}
-		payload := pointerHandles.Track(data)
-		if opts.NotifyCallback != nil {
-			copts.notify_payload = payload
-		}
-		if opts.ProgressCallback != nil {
-			copts.progress_payload = payload
-		}
+		copts.payload = pointerHandles.Track(data)
 	}
 	if opts.TargetDirectory != "" {
 		copts.target_directory = C.CString(opts.TargetDirectory)
@@ -187,10 +200,8 @@ func freeCheckoutOptions(copts *C.git_checkout_options) {
 	if copts.paths.count > 0 {
 		freeStrarray(&copts.paths)
 	}
-	if copts.notify_payload != nil {
-		pointerHandles.Untrack(copts.notify_payload)
-	} else if copts.progress_payload != nil {
-		pointerHandles.Untrack(copts.progress_payload)
+	if copts.payload != nil {
+		pointerHandles.Untrack(copts.payload)
 	}
 }
 

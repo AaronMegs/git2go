@@ -4,6 +4,10 @@ package git
 #include <git2.h>
 
 extern int _go_git_treewalk(git_tree *tree, git_treewalk_mode mode, void *ptr);
+
+static void _go_git_commit_create_options_set_allow_empty(git_commit_create_options *opts, int allow) {
+	opts->allow_empty_commit = allow ? 1 : 0;
+}
 */
 import "C"
 
@@ -217,12 +221,92 @@ func (c *Commit) Amend(refname string, author, committer *Signature, message str
 
 	oid := new(Oid)
 
-	cerr := C.git_commit_amend(oid.toC(), c.cast_ptr, cref, authorSig, committerSig, nil, cmsg, tree.cast_ptr)
+	cerr := C.git_commit_amend(oid.outC(), c.cast_ptr, cref, authorSig, committerSig, nil, cmsg, tree.cast_ptr)
 	runtime.KeepAlive(oid)
 	runtime.KeepAlive(c)
 	runtime.KeepAlive(tree)
 	if cerr < 0 {
 		return nil, MakeGitError(cerr)
+	}
+
+	return oid, nil
+}
+
+// CommitCreateOptions contains options for creating a commit from stage.
+type CommitCreateOptions struct {
+	// If set, allow an empty commit (no changes from parent).
+	AllowEmptyCommit bool
+	// The commit author, or nil for the default.
+	Author *Signature
+	// The committer, or nil for the default.
+	Committer *Signature
+	// Encoding for the commit message; leave empty for default (UTF-8).
+	MessageEncoding string
+}
+
+// CreateCommitFromStage commits the staged changes in the repository.
+// This is a near analog to `git commit -m message`.
+// By default, empty commits are not allowed.
+func (v *Repository) CreateCommitFromStage(message string, opts *CommitCreateOptions) (*Oid, error) {
+	if v == nil || v.ptr == nil {
+		return nil, &GitError{Message: "repository is nil or already freed", Class: ErrorClassInvalid, Code: ErrorCodeInvalid}
+	}
+	oid := new(Oid)
+
+	var authorSig *C.git_signature
+	var committerSig *C.git_signature
+	var err error
+
+	if opts != nil {
+		if opts.Author != nil {
+			authorSig, err = opts.Author.toC()
+			if err != nil {
+				return nil, err
+			}
+			defer C.git_signature_free(authorSig)
+		}
+		if opts.Committer != nil {
+			committerSig, err = opts.Committer.toC()
+			if err != nil {
+				return nil, err
+			}
+			defer C.git_signature_free(committerSig)
+		}
+	}
+
+	cmsg := C.CString(message)
+	defer C.free(unsafe.Pointer(cmsg))
+
+	var copts C.git_commit_create_options
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	if ret := C.git_commit_create_options_init(&copts, C.GIT_COMMIT_CREATE_OPTIONS_VERSION); ret < 0 {
+		return nil, MakeGitError(ret)
+	}
+
+	if opts != nil {
+		if opts.AllowEmptyCommit {
+			C._go_git_commit_create_options_set_allow_empty(&copts, 1)
+		}
+		if authorSig != nil {
+			copts.author = authorSig
+		}
+		if committerSig != nil {
+			copts.committer = committerSig
+		}
+		if opts.MessageEncoding != "" {
+			cenc := C.CString(opts.MessageEncoding)
+			defer C.free(unsafe.Pointer(cenc))
+			copts.message_encoding = cenc
+		}
+	}
+
+	ret := C.git_commit_create_from_stage(oid.outC(), v.ptr, cmsg, &copts)
+	runtime.KeepAlive(v)
+	if ret < 0 {
+		return nil, MakeGitError(ret)
 	}
 
 	return oid, nil
